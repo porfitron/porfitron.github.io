@@ -1,0 +1,1171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#ffffff">
+    <meta name="color-scheme" content="light">
+    <meta name="description" content="Service history, upcoming maintenance, and reference manuals for a 2003 Toyota Tundra T3.">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Tundra">
+    <title>Tundra</title>
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-YN76XZSY41"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', 'G-YN76XZSY41');
+    </script>
+    <style>
+        :root {
+            --bg: #F3F3F3;
+            --card: #FFFFFF;
+            --ink: #141414;
+            --muted: #5C5C5C;
+            --line: #E6E6E6;
+            --red: #EB0A1E;
+            --soft: #F7F7F7;
+            --good: #0E6B32;
+            --good-bg: #E5F6EA;
+            --soon: #5C4300;
+            --soon-bg: #FFF3CC;
+            --check: #3D3D3D;
+            --check-bg: #EEEEEE;
+            --shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+            --sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+        }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; padding: 0; }
+        body {
+            font-family: var(--sans);
+            background: var(--bg);
+            color: var(--ink);
+            min-height: 100vh;
+            -webkit-tap-highlight-color: transparent;
+        }
+        button, input { font-family: inherit; }
+        button { cursor: pointer; }
+        :focus-visible { outline: 2px solid #111; outline-offset: 2px; }
+        .chrome {
+            position: sticky;
+            top: 0;
+            z-index: 20;
+            background: #fff;
+            border-bottom: 1px solid var(--line);
+            padding-top: env(safe-area-inset-top);
+        }
+        .chrome::before {
+            content: "";
+            display: block;
+            height: 3px;
+            background: var(--red);
+        }
+        .top {
+            max-width: 760px;
+            margin: 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 12px 16px;
+        }
+        .eyebrow {
+            margin: 0;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.16em;
+            text-transform: uppercase;
+            color: var(--muted);
+        }
+        h1 {
+            margin: 2px 0 0;
+            font-size: 22px;
+            line-height: 1.15;
+            letter-spacing: -0.03em;
+            font-weight: 700;
+        }
+        .odo {
+            border: 1px solid var(--line);
+            background: var(--soft);
+            color: var(--ink);
+            border-radius: 999px;
+            padding: 8px 12px;
+            font-size: 14px;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+        .tabs {
+            max-width: 760px;
+            margin: 0 auto;
+            display: flex;
+            background: #fff;
+        }
+        .tabs button {
+            position: relative;
+            flex: 1;
+            border: 0;
+            background: transparent;
+            color: #8A8A8A;
+            padding: 8px 0 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+        .tabs button svg { width: 22px; height: 22px; }
+        .tabs button[aria-current="page"] { color: var(--ink); }
+        .tabs button[aria-current="page"] svg { color: var(--red); }
+        .badge {
+            position: absolute;
+            top: 2px;
+            left: 50%;
+            margin-left: 8px;
+            min-width: 16px;
+            height: 16px;
+            padding: 0 4px;
+            border-radius: 99px;
+            background: var(--red);
+            color: #fff;
+            font-size: 10px;
+            line-height: 16px;
+            font-weight: 700;
+        }
+        main {
+            max-width: 760px;
+            margin: 0 auto;
+            padding: 16px 16px 28px;
+        }
+        .hero {
+            width: 100%;
+            height: 188px;
+            object-fit: cover;
+            object-position: center 55%;
+            border-radius: 20px;
+            background: #1a1a1a;
+            display: block;
+        }
+        .stack { display: flex; flex-direction: column; gap: 12px; }
+        .card {
+            background: var(--card);
+            border: 1px solid var(--line);
+            border-radius: 18px;
+            padding: 16px;
+            box-shadow: var(--shadow);
+        }
+        .odo-card { margin-top: -48px; position: relative; }
+        .odo-card .miles {
+            margin: 0;
+            font-size: 34px;
+            letter-spacing: -0.04em;
+            font-weight: 700;
+            line-height: 1;
+        }
+        .sub { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin-top: 14px;
+        }
+        .stat span { display: block; color: var(--muted); font-size: 12px; }
+        .stat strong { display: block; margin-top: 2px; font-size: 16px; letter-spacing: -0.02em; }
+        .banner {
+            border-radius: 18px;
+            padding: 16px;
+            background: #fff;
+            border: 1px solid var(--line);
+            border-left: 4px solid var(--red);
+        }
+        .banner.soon { border-left-color: #E0B000; }
+        .banner.check { border-left-color: #111; }
+        .banner h2 { margin: 0 0 6px; font-size: 17px; letter-spacing: -0.02em; }
+        .banner p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 44px;
+            padding: 0 18px;
+            border-radius: 999px;
+            border: 0;
+            background: var(--red);
+            color: #fff;
+            font-size: 15px;
+            font-weight: 700;
+            text-decoration: none;
+        }
+        .btn.secondary {
+            background: var(--soft);
+            color: var(--ink);
+            border: 1px solid var(--line);
+        }
+        .btn.full { width: 100%; }
+        .banner .btn { margin-top: 12px; }
+        .section-label {
+            margin: 6px 2px 0;
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--muted);
+        }
+        .item-top, .row-top {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 12px;
+        }
+        .item h3, .visit h3 { margin: 0; font-size: 16px; letter-spacing: -0.02em; }
+        .item p, .visit p { margin: 8px 0 0; font-size: 14px; line-height: 1.45; }
+        .detail { color: var(--ink); }
+        .basis, .meta { color: var(--muted); font-size: 13px; }
+        .pill {
+            flex: none;
+            border-radius: 999px;
+            padding: 4px 8px;
+            font-size: 12px;
+            font-weight: 700;
+            background: var(--check-bg);
+            color: var(--check);
+        }
+        .pill-overdue, .pill-open { background: var(--red); color: #fff; }
+        .pill-soon { background: var(--soon-bg); color: var(--soon); }
+        .pill-ok { background: var(--good-bg); color: var(--good); }
+        .pill-check { background: var(--check-bg); color: var(--check); }
+        .visit {
+            width: 100%;
+            text-align: left;
+            border: 1px solid var(--line);
+            background: #fff;
+            border-radius: 18px;
+            padding: 14px 16px;
+            color: inherit;
+            box-shadow: var(--shadow);
+        }
+        .visit .when { color: var(--muted); font-size: 13px; font-weight: 600; }
+        .visit .cost { font-weight: 700; font-size: 14px; white-space: nowrap; }
+        .visit .svc { margin: 6px 0 0; font-size: 14px; line-height: 1.4; }
+        .notes {
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid var(--line);
+            color: var(--muted);
+            font-size: 14px;
+            line-height: 1.45;
+        }
+        .search {
+            width: 100%;
+            border: 0;
+            background: #fff;
+            border-radius: 14px;
+            min-height: 44px;
+            padding: 0 14px;
+            font-size: 16px;
+            border: 1px solid var(--line);
+        }
+        .chips {
+            display: flex;
+            gap: 8px;
+            overflow-x: auto;
+            padding-bottom: 2px;
+            scrollbar-width: none;
+        }
+        .chips::-webkit-scrollbar { display: none; }
+        .chip {
+            flex: none;
+            border: 1px solid var(--line);
+            background: #fff;
+            color: var(--ink);
+            border-radius: 999px;
+            min-height: 36px;
+            padding: 0 12px;
+            font-size: 13px;
+            font-weight: 600;
+        }
+        .chip[aria-pressed="true"] { background: #141414; color: #fff; border-color: #141414; }
+        .handled {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 12px 0;
+            border-bottom: 1px solid var(--line);
+        }
+        .handled:last-child { border-bottom: 0; padding-bottom: 0; }
+        .handled strong { display: block; font-size: 15px; }
+        .handled span { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; line-height: 1.35; }
+        .film {
+            display: flex;
+            gap: 8px;
+            overflow-x: auto;
+            scroll-snap-type: x mandatory;
+            scrollbar-width: none;
+        }
+        .film::-webkit-scrollbar { display: none; }
+        .film button {
+            flex: 0 0 78%;
+            border: 0;
+            padding: 0;
+            border-radius: 16px;
+            overflow: hidden;
+            scroll-snap-align: start;
+            background: #111;
+        }
+        .film img { width: 100%; height: 180px; object-fit: cover; display: block; }
+        .specs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .spec {
+            background: #fff;
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            padding: 12px;
+        }
+        .spec span { display: block; color: var(--muted); font-size: 12px; }
+        .spec strong { display: block; margin-top: 3px; font-size: 14px; letter-spacing: -0.01em; }
+        .fluids { margin: 0; }
+        .fluids div { padding: 10px 0; border-bottom: 1px solid var(--line); }
+        .fluids div:last-child { border-bottom: 0; padding-bottom: 0; }
+        .fluids dt { font-size: 12px; color: var(--muted); }
+        .fluids dd { margin: 2px 0 0; font-size: 15px; font-weight: 600; }
+        .prose p { margin: 0 0 12px; font-size: 15px; line-height: 1.5; }
+        .prose p:last-child { margin-bottom: 0; }
+        ul.clean { margin: 0; padding-left: 18px; }
+        ul.clean li { margin: 6px 0; font-size: 15px; line-height: 1.4; }
+        a.manual {
+            display: block;
+            text-decoration: none;
+            color: inherit;
+            background: #fff;
+            border: 1px solid var(--line);
+            border-radius: 18px;
+            padding: 16px;
+            box-shadow: var(--shadow);
+        }
+        a.manual strong { display: block; font-size: 16px; letter-spacing: -0.02em; }
+        a.manual em { display: block; margin-top: 3px; font-style: normal; color: var(--red); font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+        a.manual span { display: block; margin-top: 6px; color: var(--muted); font-size: 14px; line-height: 1.4; }
+        .footnote { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+        .bars { display: flex; flex-direction: column; gap: 8px; }
+        .bar-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; font-size: 13px; }
+        .track { grid-column: 1 / -1; height: 6px; background: #F0F0F0; border-radius: 99px; overflow: hidden; }
+        .track span { display: block; height: 100%; background: #141414; border-radius: 99px; }
+        dialog {
+            border: 0;
+            padding: 0;
+            width: min(520px, 100%);
+            max-height: min(85vh, 720px);
+            margin: auto auto 0;
+            border-radius: 20px 20px 0 0;
+            color: var(--ink);
+        }
+        dialog::backdrop { background: rgba(0, 0, 0, 0.46); }
+        .sheet { padding: 12px 16px 20px; overflow: auto; max-height: min(85vh, 720px); }
+        .grab {
+            width: 40px;
+            height: 4px;
+            border-radius: 99px;
+            background: #DDD;
+            margin: 4px auto 12px;
+        }
+        .sheet h2 { margin: 0 0 8px; font-size: 20px; letter-spacing: -0.03em; }
+        .sheet p { margin: 0 0 12px; color: var(--muted); font-size: 14px; line-height: 1.45; }
+        .sheet label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+        .sheet input[type="number"], .sheet input[type="file"] {
+            width: 100%;
+            min-height: 48px;
+            border-radius: 12px;
+            border: 1px solid var(--line);
+            padding: 0 12px;
+            font-size: 16px;
+            margin-bottom: 12px;
+            background: #fff;
+        }
+        .sheet .actions { display: flex; flex-direction: column; gap: 8px; }
+        .error { color: var(--red); font-size: 14px; font-weight: 600; }
+        #viewer[hidden] { display: none; }
+        #viewer {
+            position: fixed;
+            inset: 0;
+            z-index: 40;
+            background: rgba(0, 0, 0, 0.94);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        #viewer img { max-width: 100%; max-height: 78vh; object-fit: contain; }
+        #viewer p { color: #fff; margin: 12px 0 0; text-align: center; }
+        #viewer button {
+            position: absolute;
+            top: 16px;
+            right: 16px;
+            border: 0;
+            background: #fff;
+            color: #111;
+            border-radius: 999px;
+            min-height: 40px;
+            padding: 0 14px;
+            font-weight: 700;
+        }
+        @media (min-width: 860px) {
+            dialog { margin: auto; border-radius: 20px; }
+            .film { display: grid; grid-template-columns: repeat(3, 1fr); overflow: visible; }
+            .film button { flex: none; }
+            .film img { height: 150px; }
+            .tabs { border-top: 0; }
+        }
+        @media (max-width: 859px) {
+            .tabs {
+                position: fixed;
+                left: 0;
+                right: 0;
+                bottom: 0;
+                max-width: none;
+                border-top: 1px solid var(--line);
+                padding-bottom: env(safe-area-inset-bottom);
+                z-index: 30;
+            }
+            main { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            * { scroll-behavior: auto !important; }
+        }
+    </style>
+</head>
+<body>
+    <div class="chrome">
+        <div class="top">
+            <div>
+                <p class="eyebrow">Tundra</p>
+                <h1 id="screenTitle">2003 T3</h1>
+            </div>
+            <button class="odo" id="odoBtn" type="button">— mi</button>
+        </div>
+        <nav class="tabs" aria-label="Sections">
+            <button type="button" data-view="home" aria-current="page">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+                Home
+            </button>
+            <button type="button" data-view="history">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                History
+            </button>
+            <button type="button" data-view="due">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 3v4M16 3v4M4 10h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                Due
+                <span class="badge" id="dueBadge" hidden>0</span>
+            </button>
+            <button type="button" data-view="truck">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15V8h11v7M14 11h4l3 3v1h-7M5.5 18a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm11 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>
+                Truck
+            </button>
+            <button type="button" data-view="manuals">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h6a3 3 0 0 1 3 3V20a3 3 0 0 0-3-2.5H5zM19 4.5h-6a3 3 0 0 0-3 3V20a3 3 0 0 1 3-2.5H19z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+                Guides
+            </button>
+        </nav>
+    </div>
+    <main id="main">
+        <p class="sub">Loading service history…</p>
+    </main>
+    <dialog id="sheet"></dialog>
+    <div id="viewer" hidden>
+        <button type="button" id="closeViewer">Close</button>
+        <img id="viewerImg" alt="">
+        <p id="viewerCap"></p>
+    </div>
+    <noscript><p style="padding:16px">Tundra needs JavaScript to load the service history stored on this device.</p></noscript>
+    <script>
+    const SEED_VERSION = "2025-08-21";
+    const STORE_KEY = "tundra.service.v1";
+    const ODO_KEY = "tundra.odometer.v1";
+    const TITLES = {
+        home: "2003 T3",
+        history: "Service history",
+        due: "Maintenance",
+        truck: "This Tundra",
+        manuals: "Manuals"
+    };
+    const PHOTOS = [
+        ["/listings/terminator/t3-tundra_0655.jpeg", "Monochromatic black, front three-quarter"],
+        ["/listings/terminator/t3-tundra_hawk-hill.jpeg", "T3 bedside badge above the Golden Gate"],
+        ["/listings/terminator/t3-tundra_0907.jpeg", "Titanium-tone 17-inch wheels"],
+        ["/listings/terminator/t3-tundra_2144.jpeg", "Limited-edition grille and badge"],
+        ["/listings/terminator/t3-tundra-interior.jpg", "Interior with CarPlay"],
+        ["/listings/terminator/t3-tundra_sticker_7753.JPG", "Original window sticker"]
+    ];
+    const MANUALS = [
+        ["2003 Tundra manuals", "Toyota Owners", "Owner’s manual, warranty, and supplements for this model year.", "https://www.toyota.com/owners/warranty-owners-manuals/vehicle/tundra/2003"],
+        ["Owner’s manual PDF", "Toyota · OM34426U", "First-generation Tundra owner’s manual. The 4.7L fluid and spark-plug specs in this app come from this book.", "https://assets.sia.toyota.com/publications/en/om-s/OM34426U/pdf/OM34426U.pdf"],
+        ["Scheduled Maintenance Guide", "Toyota", "5,000- and 7,500-mile charts, the 90,000-mile timing belt, and 30,000-mile non-platinum plugs for the Tundra.", "https://assets.sia.toyota.com/publications/en/omms-s/MSTOY02-MS0003/pdf/MSTOY02-MS0003.pdf"],
+        ["4.7L service reference", "Operation CHARM", "2003 Tundra 2WD 4.7L (2UZ-FE) maintenance outline.", "https://charm.li/Toyota/2003/Tundra%202WD%20V8-4.7L%20%282UZ-FE%29/Repair%20and%20Diagnosis/Maintenance/"],
+        ["Window sticker and photos", "This truck", "The listing holds the original window sticker, decals, and the rest of the photographs.", "/listings/terminator.html"]
+    ];
+    const CATEGORY_ORDER = ["Routine Maintenance", "Fluids & Major Service", "Brakes", "Tires & Alignment", "Electrical & Battery", "Smog / Inspection", "Recall / TSB", "Glass / Body"];
+
+    const state = {
+        ready: false,
+        error: "",
+        view: "home",
+        records: [],
+        source: "",
+        savedAt: "",
+        odometer: null,
+        query: "",
+        category: "All",
+        openId: null
+    };
+
+    const main = document.getElementById("main");
+    const sheet = document.getElementById("sheet");
+    const title = document.getElementById("screenTitle");
+    const odoBtn = document.getElementById("odoBtn");
+    const dueBadge = document.getElementById("dueBadge");
+
+    function esc(value) {
+        return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+            "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+        }[ch]));
+    }
+    function parseCsv(text) {
+        const rows = [];
+        let row = [];
+        let cell = "";
+        let quoted = false;
+        for (let i = 0; i < text.length; i++) {
+            const ch = text[i];
+            if (quoted) {
+                if (ch === '"') {
+                    if (text[i + 1] === '"') { cell += '"'; i++; }
+                    else quoted = false;
+                } else cell += ch;
+            } else if (ch === '"') quoted = true;
+            else if (ch === ",") { row.push(cell); cell = ""; }
+            else if (ch === "\n") { row.push(cell); rows.push(row); row = []; cell = ""; }
+            else if (ch !== "\r") cell += ch;
+        }
+        if (cell.length || row.length) { row.push(cell); rows.push(row); }
+        if (!rows.length) return [];
+        const header = rows[0].map((h) => h.trim());
+        const idx = (name) => header.indexOf(name);
+        const records = [];
+        for (let r = 1; r < rows.length; r++) {
+            const cols = rows[r];
+            if (cols.length === 1 && cols[0] === "") continue;
+            const get = (name) => (cols[idx(name)] || "").trim();
+            const date = get("Date");
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+            const milesRaw = get("Mileage").replace(/,/g, "");
+            const costRaw = get("Cost").replace(/[$,]/g, "");
+            records.push({
+                id: date + "-" + r,
+                date,
+                provider: get("Service Provider"),
+                miles: milesRaw ? Number(milesRaw) : null,
+                category: get("Service Category") || "Service",
+                services: get("Services Performed"),
+                cost: costRaw ? Number(costRaw) : null,
+                notes: get("Notes")
+            });
+        }
+        records.sort((a, b) => b.date.localeCompare(a.date));
+        return records;
+    }
+    function formatDate(iso) {
+        if (!iso) return "";
+        const [y, m, d] = iso.split("-").map(Number);
+        return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", {
+            month: "short", day: "numeric", year: "numeric", timeZone: "UTC"
+        });
+    }
+    function formatMonth(iso) {
+        const [y, m] = iso.split("-").map(Number);
+        return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-US", {
+            month: "long", year: "numeric", timeZone: "UTC"
+        });
+    }
+    function money(n) {
+        if (n == null || Number.isNaN(n)) return "—";
+        if (n === 0) return "No charge";
+        return n.toLocaleString("en-US", { style: "currency", currency: "USD" });
+    }
+    function milesText(n) {
+        if (n == null || Number.isNaN(n)) return "mileage not recorded";
+        return n.toLocaleString("en-US") + " mi";
+    }
+    function addMonths(iso, count) {
+        const [y, m, d] = iso.split("-").map(Number);
+        return new Date(Date.UTC(y, m - 1 + count, d));
+    }
+    function todayUTC() {
+        const now = new Date();
+        return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+    }
+    function maxMiles(records) {
+        return records.reduce((max, record) => record.miles != null && record.miles > max ? record.miles : max, 0);
+    }
+    function currentMiles() {
+        return state.odometer != null ? state.odometer : maxMiles(state.records);
+    }
+    function latest(records, test) {
+        return records.find(test) || null;
+    }
+    function sticker(note) {
+        const match = String(note || "").match(/Next service sticker:\s*([\d,]+)\s*mi or\s*(\d{1,2})\/(\d{4})/i);
+        if (!match) return null;
+        return {
+            miles: Number(match[1].replace(/,/g, "")),
+            month: Number(match[2]),
+            year: Number(match[3])
+        };
+    }
+    function statusFrom({ miles, nextMiles, today, dueAt, soonMiles = 1000, soonDays = 45 }) {
+        const byMiles = nextMiles != null && miles >= nextMiles;
+        const byDate = dueAt && today.getTime() >= dueAt.getTime();
+        if (byMiles || byDate) return "overdue";
+        const milesSoon = nextMiles != null && nextMiles - miles <= soonMiles && nextMiles - miles >= 0;
+        const dateSoon = dueAt && (dueAt.getTime() - today.getTime()) <= soonDays * 86400000;
+        if (milesSoon || dateSoon) return "soon";
+        return "ok";
+    }
+    const PILL = { overdue: "Overdue", open: "Open", soon: "Soon", check: "Check", ok: "OK" };
+
+    function buildSchedule(records, miles) {
+        const today = todayUTC();
+        const items = [];
+        const oil = latest(records, (r) => /oil/i.test(r.services));
+        let oilStatus = "ok";
+        if (oil && oil.miles != null) {
+            const mark = sticker(oil.notes);
+            const nextMiles = mark ? mark.miles : oil.miles + 5000;
+            const dueAt = mark
+                ? new Date(Date.UTC(mark.year, mark.month, 1))
+                : addMonths(oil.date, 4);
+            oilStatus = statusFrom({ miles, nextMiles, today, dueAt, soonMiles: 1000, soonDays: 45 });
+            const when = mark
+                ? formatMonth(mark.year + "-" + String(mark.month).padStart(2, "0") + "-01")
+                : formatDate(dueAt.toISOString().slice(0, 10));
+            items.push({
+                id: "oil",
+                title: "Oil and filter",
+                status: oilStatus,
+                summary: "Last synthetic oil change was " + formatDate(oil.date) + " at " + milesText(oil.miles) + ", " + oil.provider + ".",
+                detail: "The door sticker calls the next visit at " + nextMiles.toLocaleString("en-US") + " mi or " + when + ". This truck follows the 5,000-mile / 4-month schedule.",
+                basis: "Dealer sticker and the Scheduled Maintenance Guide."
+            });
+        }
+        const tires = latest(records, (r) => /new tire/i.test(r.services) || /rotation/i.test(r.services));
+        if (tires && tires.miles != null) {
+            const next = tires.miles + 5000;
+            let rotationStatus = statusFrom({ miles, nextMiles: next, today, dueAt: null, soonMiles: 1000 });
+            if ((oilStatus === "overdue" || oilStatus === "soon") && rotationStatus === "ok") rotationStatus = "soon";
+            items.push({
+                id: "rotation",
+                title: "Tire rotation",
+                status: rotationStatus,
+                summary: "The current set was mounted at " + milesText(tires.miles) + ". Rotate every 5,000 miles, with the oil service, around " + next.toLocaleString("en-US") + " mi.",
+                detail: "",
+                basis: "Scheduled Maintenance Guide."
+            });
+        }
+        const mounted = latest(records, (r) => /new tire/i.test(r.services));
+        if (mounted && /alignment declined/i.test(mounted.notes)) {
+            items.push({
+                id: "alignment",
+                title: "Wheel alignment",
+                status: "open",
+                summary: "Alignment was declined when the Goodyear Wrangler Workhorse A/T tires were installed on " + formatDate(mounted.date) + ".",
+                detail: "",
+                basis: "Goodyear invoice note."
+            });
+        }
+        const belt = latest(records, (r) => /timing belt/i.test(r.services + " " + r.notes));
+        if (!belt) {
+            const left = 90000 - miles;
+            const beltStatus = miles >= 90000 ? "overdue" : left <= 10000 ? "soon" : "ok";
+            items.push({
+                id: "belt",
+                title: "Timing belt",
+                status: beltStatus,
+                summary: left > 0
+                    ? "About " + left.toLocaleString("en-US") + " miles remain before the 90,000-mile timing belt."
+                    : "The odometer is at the 90,000-mile timing-belt interval.",
+                detail: "The 4.7L 2UZ-FE uses a timing belt and is an interference engine, so the job belongs on the calendar before 90,000 miles. Shops usually replace the water pump, idlers, and drive belts in the same visit. This history has no timing-belt line.",
+                basis: "Scheduled Maintenance Guide: replace the timing belt every 90,000 miles."
+            });
+        }
+        const plugs = latest(records, (r) => /spark plug/i.test(r.services));
+        if (!plugs) {
+            items.push({
+                id: "plugs",
+                title: "Spark plugs",
+                status: "check",
+                summary: "DENSO K20R-U or NGK BKR6EYA, gapped to 0.031 in. The guide replaces these non-platinum plugs every 30,000 miles.",
+                detail: "This history has no plug replacement. Confirm what is in the engine before the timing-belt service.",
+                basis: "Owner’s manual specification and the Scheduled Maintenance Guide."
+            });
+        }
+        const air = latest(records, (r) => /air filter/i.test(r.services));
+        if (!air) {
+            items.push({
+                id: "air",
+                title: "Engine air filter",
+                status: "check",
+                summary: "This history has no engine air-filter replacement. Inspect it at the next oil service and replace it with the 90,000-mile service.",
+                detail: "",
+                basis: "Scheduled Maintenance Guide."
+            });
+        }
+        const smog = latest(records, (r) => /smog/i.test(r.category + r.services));
+        if (smog) {
+            const dueAt = addMonths(smog.date, 24);
+            items.push({
+                id: "smog",
+                title: "California smog",
+                status: statusFrom({ miles, nextMiles: null, today, dueAt, soonDays: 90 }),
+                summary: "Passed " + formatDate(smog.date) + " at " + smog.provider + ". The next certificate lands around " + formatDate(dueAt.toISOString().slice(0, 10)) + ".",
+                detail: "",
+                basis: "Biennial certificate, counted from the last test."
+            });
+        }
+        const brakes = latest(records, (r) => /front brakes\s*\d+\s*mm/i.test(r.notes));
+        if (brakes) {
+            const front = brakes.notes.match(/front brakes\s*(\d+)\s*mm/i);
+            const rear = brakes.notes.match(/rear drums\s*(\d+)\s*mm/i);
+            items.push({
+                id: "brakes",
+                title: "Brake inspection",
+                status: "ok",
+                summary: "On " + formatDate(brakes.date) + " the fronts measured " + (front ? front[1] : "—") + " mm and the rear drums " + (rear ? rear[1] : "—") + " mm. The manual’s wear limit is 1.0 mm.",
+                detail: "",
+                basis: "San Francisco Toyota inspection and the owner’s manual."
+            });
+        }
+        const fluids = latest(records, (r) => /transmission service/i.test(r.services));
+        if (fluids) {
+            items.push({
+                id: "fluids",
+                title: "Major fluids",
+                status: "ok",
+                summary: "On " + formatDate(fluids.date) + ", " + fluids.provider + " serviced the transmission, rear differential, power steering, brake fluid, and cooling system.",
+                detail: "",
+                basis: "Service record at " + milesText(fluids.miles) + "."
+            });
+        }
+        const joints = latest(records, (r) => /ball joint/i.test(r.services + " " + r.notes));
+        if (joints) {
+            items.push({
+                id: "joints",
+                title: "Lower ball joints",
+                status: "ok",
+                summary: "Campaign 50J replaced the lower ball joints in January 2006. They were inspected OK on August 5, 2025.",
+                detail: "",
+                basis: "Special Service Campaign 50J and the 2025 inspection."
+            });
+        }
+        if (mounted) {
+            items.push({
+                id: "tires",
+                title: "Tires",
+                status: "ok",
+                summary: "Goodyear Wrangler Workhorse A/T, mounted " + formatDate(mounted.date) + " at " + milesText(mounted.miles) + ", with a TPMS kit.",
+                detail: "",
+                basis: "Goodyear invoice."
+            });
+        }
+        const rank = { overdue: 0, open: 1, soon: 2, check: 3, ok: 4 };
+        items.forEach((item) => { item.label = PILL[item.status]; });
+        items.sort((a, b) => rank[a.status] - rank[b.status]);
+        return items;
+    }
+
+    function spend(records) {
+        return records.reduce((sum, record) => sum + (record.cost || 0), 0);
+    }
+    function attention(items) {
+        return items.filter((item) => item.status !== "ok");
+    }
+
+    function readStore() {
+        try { return JSON.parse(localStorage.getItem(STORE_KEY) || "null"); }
+        catch (err) { return null; }
+    }
+    function writeStore(payload) {
+        localStorage.setItem(STORE_KEY, JSON.stringify(payload));
+        state.source = payload.source;
+        state.savedAt = payload.savedAt;
+    }
+    function saveRecords(records, source) {
+        writeStore({
+            version: SEED_VERSION,
+            source,
+            savedAt: new Date().toISOString(),
+            records
+        });
+        state.records = records;
+        state.openId = null;
+    }
+
+    function card(item) {
+        return `<article class="card item">
+            <div class="item-top"><h3>${esc(item.title)}</h3><span class="pill pill-${item.status}">${esc(item.label)}</span></div>
+            <p>${esc(item.summary)}</p>
+            ${item.detail ? `<p class="detail">${esc(item.detail)}</p>` : ""}
+            <p class="basis">${esc(item.basis)}</p>
+        </article>`;
+    }
+    function handledRow(item) {
+        return `<div class="handled"><div><strong>${esc(item.title)}</strong><span>${esc(item.summary)}</span></div><span class="pill pill-ok">OK</span></div>`;
+    }
+
+    function viewHome(items) {
+        const miles = currentMiles();
+        const todo = attention(items);
+        const lead = todo[0];
+        const total = spend(state.records);
+        const first = state.records[state.records.length - 1];
+        const banner = lead ? `<section class="banner ${lead.status === "soon" ? "soon" : lead.status === "check" ? "check" : ""}">
+            <h2>${esc(lead.title)} · ${esc(lead.label)}</h2>
+            <p>${esc(lead.summary)}</p>
+            <button class="btn" type="button" data-view="due">Review maintenance</button>
+        </section>` : `<section class="banner soon"><h2>Nothing is due right now</h2><p>At ${esc(milesText(miles))}, the dated items in this history are still ahead of you.</p></section>`;
+        const recent = state.records.slice(0, 3).map(visitButton).join("");
+        return `<div class="stack">
+            <img class="hero" src="/listings/terminator/t3-tundra_0655.jpeg" alt="2003 Toyota Tundra T3, black, front three-quarter view">
+            <section class="card odo-card">
+                <p class="miles">${esc(miles.toLocaleString("en-US"))} mi</p>
+                <p class="sub">${state.odometer != null ? "Odometer saved on this device." : "Latest receipt, " + esc(formatDate(state.records[0] ? state.records[0].date : "")) + "."}</p>
+                <div class="stats">
+                    <div class="stat"><span>Visits</span><strong>${state.records.length}</strong></div>
+                    <div class="stat"><span>Recorded</span><strong>${esc(money(total))}</strong></div>
+                    <div class="stat"><span>Since</span><strong>${first ? esc(first.date.slice(0, 4)) : "—"}</strong></div>
+                </div>
+            </section>
+            ${banner}
+            <p class="section-label">Latest service</p>
+            ${recent}
+        </div>`;
+    }
+
+    function visitButton(record) {
+        const open = state.openId === record.id;
+        return `<button class="visit" type="button" data-open="${esc(record.id)}" aria-expanded="${open}">
+            <div class="row-top"><span class="when">${esc(formatDate(record.date))}</span><span class="cost">${esc(money(record.cost))}</span></div>
+            <h3>${esc(record.provider || "Service")}</h3>
+            <p class="svc">${esc(record.services)}</p>
+            <p class="meta">${esc(record.category)}${record.miles != null ? " · " + esc(milesText(record.miles)) : ""}</p>
+            ${open && record.notes ? `<p class="notes">${esc(record.notes)}</p>` : ""}
+        </button>`;
+    }
+    function filtered() {
+        const q = state.query.trim().toLowerCase();
+        return state.records.filter((record) => {
+            if (state.category !== "All" && record.category !== state.category) return false;
+            if (!q) return true;
+            return [record.provider, record.services, record.notes, record.category, record.date].join(" ").toLowerCase().includes(q);
+        });
+    }
+    function historyListHtml(rows) {
+        if (!rows.length) return `<p class="sub">Nothing in the history matches that.</p>`;
+        return `<div class="stack" id="historyRows">${rows.map(visitButton).join("")}</div>`;
+    }
+    function categorySpend() {
+        const totals = new Map();
+        state.records.forEach((record) => {
+            totals.set(record.category, (totals.get(record.category) || 0) + (record.cost || 0));
+        });
+        const rows = [...totals.entries()].filter(([, value]) => value > 0).sort((a, b) => b[1] - a[1]);
+        const max = rows.length ? rows[0][1] : 1;
+        return `<div class="bars">${rows.map(([name, value]) => `<div class="bar-row"><span>${esc(name)}</span><strong>${esc(money(value))}</strong><div class="track"><span style="width:${Math.max(6, Math.round(value / max * 100))}%"></span></div></div>`).join("")}</div>`;
+    }
+    function viewHistory() {
+        const rows = filtered();
+        const cats = ["All"].concat(CATEGORY_ORDER.filter((name) => state.records.some((r) => r.category === name)));
+        return `<div class="stack">
+            <section class="card">${categorySpend()}</section>
+            <input class="search" id="q" type="search" placeholder="Search shops, parts, notes" value="${esc(state.query)}" autocomplete="off">
+            <div class="chips" role="toolbar" aria-label="Filter by category">
+                ${cats.map((name) => `<button class="chip" type="button" data-cat="${esc(name)}" aria-pressed="${state.category === name}">${esc(name)}</button>`).join("")}
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+                <p class="sub" id="resultCount" style="margin:0">${rows.length} ${rows.length === 1 ? "visit" : "visits"}</p>
+                <button class="chip" type="button" id="importBtn">Update CSV</button>
+            </div>
+            <div id="historyList">${historyListHtml(rows)}</div>
+            <p class="footnote">Saved in this browser${state.savedAt ? " · " + esc(formatDate(state.savedAt.slice(0, 10))) : ""}. Importing a new CSV replaces this copy.</p>
+        </div>`;
+    }
+    function viewDue(items) {
+        const todo = items.filter((item) => item.status !== "ok");
+        const done = items.filter((item) => item.status === "ok");
+        const source = state.odometer != null ? "the odometer saved on this device" : "the latest receipt";
+        return `<div class="stack">
+            <p class="sub" style="margin:0">Calculated from ${esc(milesText(currentMiles()))}, ${source}.</p>
+            ${todo.length ? todo.map(card).join("") : `<section class="card"><h2 style="margin:0 0 6px;font-size:18px">You’re caught up</h2><p class="sub" style="margin:0">The dated items in this file are still ahead of the odometer.</p></section>`}
+            ${done.length ? `<p class="section-label">Recently handled</p><section class="card">${done.map(handledRow).join("")}</section>` : ""}
+            <p class="footnote">Intervals follow the first-generation Tundra scheduled maintenance guide for the 4.7L, the dealer sticker, and the notes on these receipts. The guides are the source of truth.</p>
+        </div>`;
+    }
+    function viewTruck() {
+        const recalls = state.records.filter((record) => record.category === "Recall / TSB");
+        return `<div class="stack">
+            <div class="film">
+                ${PHOTOS.map(([src, alt]) => `<button type="button" data-photo="${esc(src)}" data-alt="${esc(alt)}" aria-label="${esc(alt)}"><img src="${esc(src)}" alt=""></button>`).join("")}
+            </div>
+            <section class="card prose">
+                <p>2003 Toyota Tundra T3 Special Edition, about 1 of 850 built for Terminator 3: Rise of the Machines. Access Cab, 4.7L i-Force V8, 2WD, factory tow package, monochromatic black. A two-owner California truck.</p>
+                <p>The original owner added a SnugTop fiberglass tonneau and a BedRug. This truck now has a CarPlay head unit, a tailgate camera, WeatherTech mats, LED lighting, and keyless entry. The OEM stereo, HVAC knobs, and tailgate handle that came off are still with the truck, along with an unused leather bra and a spare set of T3 bed decals.</p>
+            </section>
+            <div class="specs">
+                ${[
+                    ["Engine", "4.7L 2UZ-FE V8"],
+                    ["Drivetrain", "2WD automatic"],
+                    ["Cab", "Access Cab"],
+                    ["Production", "About 1 of 850"],
+                    ["Color", "Monochromatic black"],
+                    ["Suspension", "Sport, Tokico shocks"],
+                    ["Exhaust", "TRD dual exit"],
+                    ["Interior", "T3 perforated leather"],
+                    ["Tires now", "Wrangler Workhorse A/T"],
+                    ["Wheels", "17-in titanium-tone"],
+                    ["Towing", "Factory tow package"],
+                    ["Last receipt", milesText(maxMiles(state.records))]
+                ].map(([k, v]) => `<div class="spec"><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`).join("")}
+            </div>
+            <section class="card">
+                <h2 style="margin:0 0 4px;font-size:16px">Factory fluids and parts</h2>
+                <dl class="fluids">
+                    <div><dt>Engine oil</dt><dd>SAE 5W-30, 6.5 qt with the filter</dd></div>
+                    <div><dt>Coolant</dt><dd>Toyota Super Long Life Coolant, about 12.3 qt</dd></div>
+                    <div><dt>Transmission</dt><dd>ATF Type T-IV, drain-and-refill up to 2.1 qt</dd></div>
+                    <div><dt>Power steering</dt><dd>Dexron II or III</dd></div>
+                    <div><dt>Brake fluid</dt><dd>DOT 3</dd></div>
+                    <div><dt>Rear differential</dt><dd>Hypoid GL-5, SAE 75W-140</dd></div>
+                    <div><dt>Spark plugs</dt><dd>DENSO K20R-U or NGK BKR6EYA, 0.031 in gap</dd></div>
+                    <div><dt>Fuel</dt><dd>87 octane, 26.4 gal</dd></div>
+                    <div><dt>Battery</dt><dd>Group 24F</dd></div>
+                </dl>
+            </section>
+            <p class="footnote">Fluid specs are from the first-generation Tundra owner’s manual for the 4.7L Access Cab automatic, publication OM34426U. Tire pressure is on the door-jamb placard. The factory chart for the original P265/65R17 size is 29 psi front and 32 psi rear.</p>
+            <p class="section-label">Campaigns in the file</p>
+            <div class="stack">${recalls.map(visitButton).join("")}</div>
+        </div>`;
+    }
+    function viewManuals() {
+        return `<div class="stack">
+            ${MANUALS.map(([name, source, detail, href]) => `<a class="manual" href="${esc(href)}" ${href.startsWith("http") ? 'target="_blank" rel="noopener noreferrer"' : ""}><em>${esc(source)}</em><strong>${esc(name)}</strong><span>${esc(detail)}</span></a>`).join("")}
+            <p class="footnote">The printed manuals, window sticker, and brochures that belong to this truck stay with the vehicle. These links are the public copies.</p>
+        </div>`;
+    }
+
+    function render(options) {
+        const keep = options && options.keepScroll;
+        const y = window.scrollY;
+        const items = state.records.length ? buildSchedule(state.records, currentMiles()) : [];
+        const todo = attention(items);
+        title.textContent = TITLES[state.view];
+        odoBtn.textContent = state.records.length ? currentMiles().toLocaleString("en-US") + " mi" : "— mi";
+        dueBadge.hidden = todo.length === 0;
+        dueBadge.textContent = String(todo.length);
+        document.querySelectorAll(".tabs button").forEach((button) => {
+            const on = button.dataset.view === state.view;
+            if (on) button.setAttribute("aria-current", "page");
+            else button.removeAttribute("aria-current");
+        });
+        if (!state.ready) {
+            main.innerHTML = `<p class="sub">Loading service history…</p>`;
+            return;
+        }
+        if (state.error && !state.records.length) {
+            main.innerHTML = `<section class="card"><h2 style="margin:0 0 8px">Add the service history</h2><p class="sub">${esc(state.error)}</p><button class="btn" type="button" id="importBtn">Import CSV</button></section>`;
+            return;
+        }
+        const views = { home: viewHome, history: viewHistory, due: viewDue, truck: viewTruck, manuals: viewManuals };
+        main.innerHTML = views[state.view](items);
+        if (keep) window.scrollTo(0, y);
+        else window.scrollTo(0, 0);
+    }
+
+    function openSheet(html) {
+        sheet.innerHTML = `<div class="sheet"><div class="grab"></div>${html}</div>`;
+        if (!sheet.open) sheet.showModal();
+    }
+    function closeSheet() {
+        if (sheet.open) sheet.close();
+    }
+    function openOdo() {
+        openSheet(`<h2>Odometer</h2>
+            <p>Maintenance uses this mileage. Leave it blank to follow the latest receipt${state.records.length ? ", " + esc(milesText(maxMiles(state.records))) : ""}.</p>
+            <label for="odoInput">Current miles</label>
+            <input id="odoInput" type="number" inputmode="numeric" min="0" max="999999" value="${state.odometer != null ? state.odometer : ""}">
+            <p class="error" id="odoError" hidden></p>
+            <div class="actions">
+                <button class="btn full" type="button" id="saveOdo">Save mileage</button>
+                <button class="btn secondary full" type="button" id="clearOdo">Use the latest receipt</button>
+            </div>`);
+        const input = document.getElementById("odoInput");
+        if (input) input.focus();
+    }
+    function openImport() {
+        openSheet(`<h2>Update history</h2>
+            <p>Use a CSV with Date, Service Provider, Mileage, Service Category, Services Performed, Cost, and Notes. The file replaces the history stored in this browser.</p>
+            <label for="csvFile">CSV file</label>
+            <input id="csvFile" type="file" accept=".csv,text/csv">
+            <p id="importStatus">Choose the file exported from the maintenance spreadsheet.</p>
+            <div class="actions">
+                <button class="btn full" type="button" id="replaceHistory" disabled>Replace saved history</button>
+                <button class="btn secondary full" type="button" id="resetSeed">Reload the included history</button>
+            </div>`);
+    }
+    function openPhoto(src, alt) {
+        const viewer = document.getElementById("viewer");
+        document.getElementById("viewerImg").src = src;
+        document.getElementById("viewerImg").alt = alt;
+        document.getElementById("viewerCap").textContent = alt;
+        viewer.hidden = false;
+    }
+
+    document.body.addEventListener("click", async (event) => {
+        const tab = event.target.closest(".tabs button");
+        if (tab) {
+            state.view = tab.dataset.view;
+            state.openId = null;
+            render();
+            return;
+        }
+        if (event.target.closest("#odoBtn")) { openOdo(); return; }
+        const jump = event.target.closest("[data-view]");
+        if (jump && jump.dataset.view) {
+            state.view = jump.dataset.view;
+            render();
+            return;
+        }
+        if (event.target.closest("#importBtn")) { openImport(); return; }
+        const cat = event.target.closest("[data-cat]");
+        if (cat) {
+            state.category = cat.dataset.cat;
+            render({ keepScroll: true });
+            return;
+        }
+        const visit = event.target.closest("[data-open]");
+        if (visit) {
+            state.openId = state.openId === visit.dataset.open ? null : visit.dataset.open;
+            render({ keepScroll: true });
+            return;
+        }
+        const photo = event.target.closest("[data-photo]");
+        if (photo) { openPhoto(photo.dataset.photo, photo.dataset.alt); return; }
+        if (event.target.closest("#closeViewer")) {
+            document.getElementById("viewer").hidden = true;
+            return;
+        }
+        if (event.target.closest("#saveOdo")) {
+            const raw = document.getElementById("odoInput").value.trim().replace(/,/g, "");
+            const error = document.getElementById("odoError");
+            if (!/^\d+$/.test(raw) || Number(raw) > 999999) {
+                error.hidden = false;
+                error.textContent = "Enter the mileage as a whole number.";
+                return;
+            }
+            state.odometer = Number(raw);
+            localStorage.setItem(ODO_KEY, String(state.odometer));
+            closeSheet();
+            render({ keepScroll: true });
+            return;
+        }
+        if (event.target.closest("#clearOdo")) {
+            state.odometer = null;
+            localStorage.removeItem(ODO_KEY);
+            closeSheet();
+            render({ keepScroll: true });
+            return;
+        }
+        if (event.target.closest("#replaceHistory")) {
+            if (!state.pending || !state.pending.length) return;
+            saveRecords(state.pending, "import");
+            state.pending = null;
+            closeSheet();
+            state.view = "history";
+            render();
+            return;
+        }
+        if (event.target.closest("#resetSeed")) {
+            await loadSeed(true);
+            state.pending = null;
+            closeSheet();
+            render();
+        }
+    });
+    document.body.addEventListener("input", (event) => {
+        if (event.target.id !== "q") return;
+        state.query = event.target.value;
+        const rows = filtered();
+        const list = document.getElementById("historyList");
+        const count = document.getElementById("resultCount");
+        if (list) list.innerHTML = historyListHtml(rows);
+        if (count) count.textContent = rows.length + (rows.length === 1 ? " visit" : " visits");
+    });
+    document.body.addEventListener("change", async (event) => {
+        if (event.target.id !== "csvFile") return;
+        const file = event.target.files && event.target.files[0];
+        const status = document.getElementById("importStatus");
+        const button = document.getElementById("replaceHistory");
+        if (!file) return;
+        const records = parseCsv(await file.text());
+        state.pending = records;
+        if (status) status.textContent = records.length
+            ? records.length + " visits ready to save on this device."
+            : "That file has no dated visits. Check the Date column.";
+        if (button) button.disabled = records.length === 0;
+    });
+    sheet.addEventListener("click", (event) => {
+        if (event.target === sheet) closeSheet();
+    });
+    document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") document.getElementById("viewer").hidden = true;
+    });
+
+    async function loadSeed(force) {
+        const saved = readStore();
+        if (!force && saved && Array.isArray(saved.records) && saved.records.length && (saved.source === "import" || saved.version === SEED_VERSION)) {
+            state.records = saved.records;
+            state.source = saved.source || "seed";
+            state.savedAt = saved.savedAt || "";
+            return;
+        }
+        const response = await fetch("data/service-history.csv", { cache: "no-cache" });
+        if (!response.ok) throw new Error("The included history did not load.");
+        const records = parseCsv(await response.text());
+        if (!records.length) throw new Error("The included history has no dated visits.");
+        saveRecords(records, "seed");
+    }
+    async function init() {
+        const storedOdo = localStorage.getItem(ODO_KEY);
+        if (storedOdo && /^\d+$/.test(storedOdo)) state.odometer = Number(storedOdo);
+        try {
+            await loadSeed(false);
+        } catch (err) {
+            const saved = readStore();
+            if (saved && saved.records && saved.records.length) {
+                state.records = saved.records;
+                state.source = saved.source || "seed";
+            } else {
+                state.error = "The service history could not be loaded. Import a CSV to keep it on this device.";
+            }
+        }
+        state.ready = true;
+        render();
+        if ("serviceWorker" in navigator) {
+            navigator.serviceWorker.register("sw.js").catch(() => {});
+        }
+    }
+    init();
+    </script>
+</body>
+</html>

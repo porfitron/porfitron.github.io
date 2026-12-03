@@ -1,0 +1,25 @@
+Date,Service Provider,Mileage,Service Category,Services Performed,Cost,Notes
+2025-08-21,Goodyear Auto Service,"82,025",Tires & Alignment,"4 New Tires (Wrangler Workhorse AT), TPMS kit, Valve stems, Tire disposal",$997.53,Alignment declined at time of install; front brakes noted OK.
+2025-08-05,San Francisco Toyota,"81,984",Fluids & Major Service,"Synthetic Oil Change, Automatic Transmission Service, Rear Differential Service, Power Steering Fluid Exchange, Brake Fluid Maintenance, Cooling System Service, Multi-point Inspection","$1,471.49","Next service sticker: 86,984 mi or 01/2026. Front brakes 9mm, rear drums 5mm; ball joints inspected OK."
+2025-06-08,Richmond Smog Service,"81,772",Smog / Inspection,Smog Inspection and Certificate,$98.20,Passed CA biennial smog check.
+2024-01-09,San Francisco Toyota,"81,148",Electrical & Battery,"Electrical repair (Fusible link replacement), Synthetic Oil Change, Tire pressure adjustment",$963.21,Replaced fusible link; synthetic oil change completed.
+2021-07-02,Walmart,"78,223",Electrical & Battery,EverStart Maxx-24F Battery replacement,$108.40,"Cost corrected from $148.99 receipt total (included ~$40 of non-auto items; battery was $98.76 + $1 fee + tax). Handwritten 78,223 mi is lower than 78,402 mi on 3/12/2020 (likely a recording error)."
+2020-03-12,Toyota San Luis Obispo,"78,402",Routine Maintenance,"Basic Maintenance (LOF - Customer supplied oil/filter), Safety Recall (Passenger Airbag Inflator), Multi-point Inspection",$27.71,Passenger airbag inflator recall performed; customer supplied oil/filter.
+2019-05-29,Templeton Smog & Service,"77,833",Smog / Inspection,Smog Inspection and Certificate,$50.00,Passed CA biennial smog check.
+2019-04-02,Big Brand Tire & Service,"77,783",Tires & Alignment,Flat repair (Passenger Rear),$0.00,Passenger rear flat repair completed under tire warranty.
+2018-07-30,Big Brand Tire & Service,"77,353",Tires & Alignment,"Two New Tires (Michelin Defender LTX), Wheel Alignment, Road Force Balance",$612.20,Two new tires installed with wheel alignment and road force balancing.
+2017-09-21,Templeton Auto Parts & Service,"75,512",Smog / Inspection,Smog Inspection and Certificate,$50.00,Passed CA biennial smog check.
+2016-11-10,Toyota San Luis Obispo,"75,105",Routine Maintenance,"75K Service: Oil & Filter (customer supplied), Brake service, Tire rotation, Throttle body service, 19-pt Inspection",$0.00,75K scheduled service; customer supplied oil and filter.
+2016-03-09,Toyota San Luis Obispo,,Recall / TSB,Safety Recall: Passenger Airbag Inflator Module replacement,$0.00,"Logged as 4,722 mi on receipt; likely a digit drop/OCR error between 72,992 and 75,105 mi."
+2015-07-20,Templeton Auto Parts & Service,"72,992",Smog / Inspection,Smog Inspection and Certificate,$50.00,Passed CA biennial smog check.
+2015-07-07,Big Brand Tire & Service,"72,586",Brakes,"Oil Change (customer supplied oil/filter), Tire rotation, Front disc brake service (Ceramic pads), Brake fluid flush",$302.89,Front ceramic brake pads installed and brake fluid flushed; oil change & tire rotation.
+2015-04-30,Big Brand Tire & Service,"72,164",Routine Maintenance,"Premium Oil Change, Tire rotation, Multi-point inspection",$19.95,Oil change and tire rotation.
+2013-04-07,Walmart,,Electrical & Battery,Battery exchange (EverStart Maxx-24FS),$0.00,Mileage not recorded on receipt. Warranty battery exchange.
+2012-07-31,American West Tire Pro,"62,256",Tires & Alignment,"Flat repairs (Right Front and Left Rear), Tire rotation, Multi-point inspection",$30.00,Repaired RF and LR flats; rotated tires.
+2011-07-20,Templeton Auto Parts & Service,"55,632",Smog / Inspection,Smog Inspection and Certificate,$50.00,Passed CA biennial smog check.
+2009-11-05,Pacific Auto Glass,"42,692",Glass / Body,Windshield replacement,$343.10,Front windshield replacement.
+2009-10-28,American West Tire Pros,"42,466",Tires & Alignment,"4 New Tires (Kumho KL51), Thrust Angle Alignment, Mount & Balance",$656.33,4 new Kumho KL51 tires installed with thrust angle alignment.
+2006-01-12,Toyota San Luis Obispo,"14,340",Routine Maintenance,"15K Service: Oil & Filter, Throttle body service, Transmission service, Differential service, Brake inspection, Tire rotation",$168.99,15K major scheduled service including transmission and differential fluid.
+2006-01-10,Toyota San Luis Obispo,"15,000",Recall / TSB,Special Service Campaign 50J: Lower Ball Joint replacement,$0.00,"Mileage likely rounded to 15,000 on recall RO (14,340 mi recorded 2 days later). Lower ball joints replaced under campaign 50J."
+2004-03-23,Toyota San Luis Obispo,"3,910",Recall / TSB,Fuel filler neck and gas cap replacement per TSB EG019-03 (Check engine light PO442),$0.00,Performed TSB EG019-03 for CEL P0442; replaced fuel filler neck and gas cap under warranty.
+Total,,,,,"$6,000.00",
