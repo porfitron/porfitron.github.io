@@ -5,8 +5,8 @@
   "start_url": "/tundra/",
   "scope": "/tundra/",
   "display": "standalone",
-  "background_color": "#F3F3F3",
-  "theme_color": "#FFFFFF",
+  "background_color": "#000000",
+  "theme_color": "#000000",
   "icons": [
     {
       "src": "/tundra/icons/icon-192.png",
