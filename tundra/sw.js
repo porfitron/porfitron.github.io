@@ -1,8 +1,15 @@
-const CACHE = "tundra-shell-v4";
+const CACHE = "tundra-shell-v5";
 const ASSETS = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
+  "./hero3d.js",
+  "./t3-tundra.glb",
+  "./vendor/three.module.min.js",
+  "./vendor/three.core.min.js",
+  "./vendor/loaders/GLTFLoader.js",
+  "./vendor/utils/BufferGeometryUtils.js",
+  "./vendor/controls/OrbitControls.js",
   "./data/service-history.csv",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
