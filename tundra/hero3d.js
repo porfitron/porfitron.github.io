@@ -9,8 +9,170 @@ const DRACO_DECODER_PATH = './vendor/draco/';
 const HIDDEN_UNDERBODY = /^(Engine|Air_Cleaner|Washer_Bottle|Engine_Fuse|Anti_Lock|AC_Compressor|Power_Brake|Master_Cylinder|Engine_Brain|Engine_Part_Battery|Alternator|Engine_Frame|Transmission|Rear_Drive_Shaft|Rear_Axle|R_Front_Knee|R_Axle|L_Front_Knee|L_Axle|Exhaust_System|Carrier_Assembly|Transfer_Case|Radiator)/i;
 
 const PAINT_BLACK = new THREE.Color(0x0b0c10);
+const TINT_BLACK = new THREE.Color(0x040507);
+const INTERIOR_GREY = new THREE.Color(0x2b2d31);
 const TITANIUM = new THREE.Color(0x8d9298);
 const CHROME = new THREE.Color(0xc5c9ce);
+const INTERIOR_TRIM = /interior_(second|third|fourth|fifth|sixth|ninth)/;
+
+function applyPaintFinish(mat) {
+  mat.color.copy(PAINT_BLACK);
+  mat.metalness = 0.22;
+  mat.roughness = 0.18;
+  mat.transparent = false;
+  mat.opacity = 1;
+  mat.depthWrite = true;
+  if ('transmission' in mat) mat.transmission = 0;
+  if ('clearcoat' in mat) {
+    mat.clearcoat = 1;
+    mat.clearcoatRoughness = 0.08;
+  }
+}
+
+function applyEightyPercentTint(mat) {
+  mat.color.copy(TINT_BLACK);
+  mat.metalness = 0.08;
+  mat.roughness = 0.06;
+  mat.transparent = true;
+  mat.opacity = 0.88;
+  mat.depthWrite = false;
+  if ('transmission' in mat) mat.transmission = 0.06;
+  if ('clearcoat' in mat) {
+    mat.clearcoat = 0.7;
+    mat.clearcoatRoughness = 0.08;
+  }
+}
+
+function applyInteriorGrey(mat) {
+  mat.color.copy(INTERIOR_GREY);
+  mat.metalness = 0.04;
+  mat.roughness = 0.84;
+}
+
+function createTailPipe(side) {
+  const start = new THREE.Vector3(side * 0.18, 0.85, -1.16);
+  const end = new THREE.Vector3(side * 0.72, 0.54, -2.16);
+  const dir = new THREE.Vector3().subVectors(end, start);
+  const length = dir.length();
+
+  const chrome = new THREE.MeshPhysicalMaterial({
+    color: 0xd5dbe1,
+    metalness: 1,
+    roughness: 0.12,
+    clearcoat: 0.45,
+    clearcoatRoughness: 0.1,
+  });
+  const bore = new THREE.MeshStandardMaterial({
+    color: 0x121316,
+    metalness: 0.35,
+    roughness: 0.62,
+  });
+
+  const pipe = new THREE.Group();
+  const run = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.024, 0.026, length - 0.12, 22),
+    chrome
+  );
+  run.position.y = (length - 0.12) / 2;
+
+  const sleeve = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.038, 0.042, 0.14, 28, 1, true),
+    chrome
+  );
+  sleeve.scale.set(1.22, 1, 0.82);
+  sleeve.position.y = length - 0.07;
+
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.006, 10, 28), chrome);
+  lip.rotation.x = Math.PI / 2;
+  lip.scale.set(1.22, 0.82, 1);
+  lip.position.y = length;
+
+  const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.029, 0.029, 0.11, 24), bore);
+  inner.scale.set(1.22, 1, 0.82);
+  inner.position.y = length - 0.055;
+
+  pipe.add(run, sleeve, lip, inner);
+  pipe.position.copy(start);
+  pipe.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  return pipe;
+}
+
+function addTrdExhaustTips(scene) {
+  scene.add(createTailPipe(1), createTailPipe(-1));
+}
+
+const BEDSIDE_X_BY_Z = [
+  [-1.78, 0.904],
+  [-1.86, 0.897],
+  [-1.94, 0.891],
+  [-2.02, 0.883],
+  [-2.10, 0.880],
+  [-2.18, 0.876],
+  [-2.26, 0.876],
+  [-2.34, 0.874],
+];
+
+function bedsideOuterX(z) {
+  if (z >= BEDSIDE_X_BY_Z[0][0]) return BEDSIDE_X_BY_Z[0][1];
+  const last = BEDSIDE_X_BY_Z[BEDSIDE_X_BY_Z.length - 1];
+  if (z <= last[0]) return last[1];
+  for (let i = 0; i < BEDSIDE_X_BY_Z.length - 1; i++) {
+    const [z0, x0] = BEDSIDE_X_BY_Z[i];
+    const [z1, x1] = BEDSIDE_X_BY_Z[i + 1];
+    if (z <= z0 && z >= z1) {
+      const t = (z0 - z) / (z0 - z1);
+      return x0 + (x1 - x0) * t;
+    }
+  }
+  return last[1];
+}
+
+function createBedDecal(side, texture) {
+  const height = 0.1024;
+  const width = height * (texture.image.width / texture.image.height);
+  const geometry = new THREE.PlaneGeometry(width, height, 18, 2);
+  const material = new THREE.MeshBasicMaterial({
+    map: texture,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
+    side: THREE.FrontSide,
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.position.set(side * 0.89, 1.07, -2.02);
+  mesh.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+  mesh.updateMatrixWorld(true);
+
+  const pos = geometry.attributes.position;
+  const world = new THREE.Vector3();
+  const inverse = new THREE.Matrix4().copy(mesh.matrixWorld).invert();
+  for (let i = 0; i < pos.count; i++) {
+    world.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+    world.x = side * (bedsideOuterX(world.z) + 0.004);
+    world.applyMatrix4(inverse);
+    pos.setXYZ(i, world.x, world.y, world.z);
+  }
+  pos.needsUpdate = true;
+  geometry.computeVertexNormals();
+  return mesh;
+}
+
+function prepareDecalTexture(texture) {
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function addBedDecals(scene, onReady) {
+  new THREE.TextureLoader().load('./t3-bed-decal.png', (texture) => {
+    const map = prepareDecalTexture(texture);
+    scene.add(createBedDecal(1, map), createBedDecal(-1, map));
+    if (onReady) onReady();
+  });
+}
 
 /**
  * Build a custom dark automotive studio light-box environment for PMREM reflections.
@@ -272,13 +434,22 @@ class TundraHero3D {
         if (!mat) continue;
         const name = (mat.name || '').toLowerCase();
         if (name.includes('carpaint') && !name.includes('exhaust')) {
-          mat.color.copy(PAINT_BLACK);
-          mat.metalness = 0.22;
-          mat.roughness = 0.18;
+          applyPaintFinish(mat);
+        } else if (name.includes('roof_glass')) {
+          applyPaintFinish(mat);
+          mat.metalness = 0.12;
+          mat.roughness = 0.88;
+          mat.envMapIntensity = 0.14;
           if ('clearcoat' in mat) {
-            mat.clearcoat = 1;
-            mat.clearcoatRoughness = 0.08;
+            mat.clearcoat = 0.28;
+            mat.clearcoatRoughness = 0.3;
           }
+        } else if (
+          name.includes('l_rear_window_windowglass') ||
+          name.includes('r_rear_window_windowglass') ||
+          name.includes('tundra_interior_darkglass')
+        ) {
+          applyEightyPercentTint(mat);
         } else if (name.includes('rim')) {
           mat.color.copy(TITANIUM);
           mat.metalness = 0.88;
@@ -290,6 +461,8 @@ class TundraHero3D {
         } else if (name.includes('brakedisk')) {
           mat.metalness = 0.7;
           mat.roughness = 0.42;
+        } else if (INTERIOR_TRIM.test(name)) {
+          applyInteriorGrey(mat);
         }
         if (mat.transparent) {
           mat.depthWrite = false;
@@ -339,6 +512,8 @@ class TundraHero3D {
         const model = gltf.scene;
         this.prepareModel(model);
         this.scene.add(model);
+        addTrdExhaustTips(this.scene);
+        addBedDecals(this.scene, () => this.renderOnce());
         this.loaded = true;
         this.loading = false;
         this.resize();

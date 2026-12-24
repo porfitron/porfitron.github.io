@@ -1,10 +1,11 @@
-const CACHE = "tundra-shell-v8";
+const CACHE = "tundra-shell-v20";
 const ASSETS = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
   "./hero3d.js",
   "./t3-tundra.glb",
+  "./t3-bed-decal.png",
   "./vendor/three.module.min.js",
   "./vendor/three.core.min.js",
   "./vendor/loaders/GLTFLoader.js",
