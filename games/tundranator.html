@@ -1,6 +1,16 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <meta charset="UTF-8">
+    <meta name="description" content="Drive the black Tundra, blast enemies, and survive the road in this retro arcade shooter.">
+    <meta name="theme-color" content="#050010">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Tundranator">
+    <link rel="manifest" href="tundranator.webmanifest">
+    <link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
     <!-- Google tag (gtag.js) -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-YN76XZSY41"></script>
     <script>
@@ -16,9 +26,17 @@
     <meta property="og:description" content="Drive the black Tundra, blast enemies, and survive the road in this retro arcade shooter." />
     <meta property="og:image" content="assets/tundranator.png" />
     <meta property="og:type" content="website" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 
     <title>Tundranator: 16-Bit Road Warrior</title>
+    <script type="importmap">
+    {
+      "imports": {
+        "three": "../tundra/vendor/three.module.min.js"
+      }
+    }
+    </script>
+    <script type="module" src="./tundra-sprite.js"></script>
     <style>
         body {
             margin: 0;
@@ -27,6 +45,8 @@
             justify-content: center;
             align-items: center;
             height: 100vh;
+            height: 100dvh;
+            padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
             color: white;
             font-family: 'Courier New', Courier, monospace;
             overflow: hidden;
@@ -34,17 +54,28 @@
             touch-action: none; 
         }
         canvas {
+            box-sizing: border-box;
             border: 4px solid #ff00ff; 
             background-color: #050010;
             box-shadow: 0 0 40px rgba(255, 0, 255, 0.4);
             image-rendering: pixelated; 
             max-width: 100%;
             max-height: 100%;
+            width: auto;
+            height: auto;
+        }
+        #stage {
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            max-width: 100%;
+            max-height: 100%;
         }
         #ui {
             position: absolute;
-            top: 20px;
-            left: 20px;
+            top: 12px;
+            left: 12px;
             pointer-events: none;
             text-shadow: 2px 2px 0 #000;
             z-index: 100;
@@ -76,21 +107,24 @@
         /* Mobile Start Overlay */
         #mobileStart {
             position: absolute;
-            bottom: 20%;
+            bottom: 12%;
             left: 50%;
             transform: translateX(-50%);
             background: rgba(255, 0, 255, 0.2);
             border: 2px solid #00ffff;
             color: white;
-            padding: 20px 40px;
+            padding: 16px 28px;
             font-family: 'Courier New', monospace;
-            font-size: 24px;
+            font-size: 20px;
+            white-space: nowrap;
+            max-width: calc(100% - 32px);
             font-weight: bold;
             text-shadow: 0 0 5px #ff00ff;
             cursor: pointer;
             z-index: 200;
             display: none; /* Shown via JS */
             box-shadow: 0 0 20px #ff00ff;
+            touch-action: manipulation;
         }
         #mobileStart:active {
             background: rgba(255, 0, 255, 0.5);
@@ -100,6 +134,7 @@
 </head>
 <body>
 
+<div id="stage">
 <!-- HUD -->
 <div id="ui" class="hidden">
     <div style="margin-bottom: 10px;">
@@ -114,6 +149,7 @@
 <div id="mobileStart">TAP TO START</div>
 
 <canvas id="gameCanvas" width="600" height="800"></canvas>
+</div>
 
 <script>
 const canvas = document.getElementById('gameCanvas');
@@ -150,9 +186,23 @@ const keys = { ArrowUp:false, ArrowDown:false, ArrowLeft:false, ArrowRight:false
 const isMobile = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 const mobileInput = {
     active: false,
-    beta: 0,  
-    gamma: 0, 
-    permissionGranted: false
+    beta: 0,
+    gamma: 0,
+    tiltX: 0,
+    tiltY: 0,
+    zeroX: 0,
+    zeroY: 0,
+    calibrated: false,
+    permissionGranted: false,
+    fallbackTouch: false,
+    listening: false
+};
+const touchSteer = {
+    active: false,
+    originX: 0,
+    originY: 0,
+    dx: 0,
+    dy: 0
 };
 
 // Player
@@ -183,72 +233,165 @@ let decorators = [];
 
 // --- MOBILE CONTROLS SETUP ---
 
-function handleOrientation(e) {
-    if (e.gamma !== null) {
-        mobileInput.active = true;
-        mobileInput.gamma = e.gamma; 
-        mobileInput.beta = e.beta;
-        
-        // Debug Feedback
-        if (uiDiv.classList.contains('hidden') === false) {
-            debugInfo.innerText = `TILT: ON\nG: ${Math.round(e.gamma)} B: ${Math.round(e.beta)}`;
-        }
+function screenAngle() {
+    if (screen.orientation && typeof screen.orientation.angle === 'number') return screen.orientation.angle;
+    return window.orientation || 0;
+}
+
+function readTiltAxes(e) {
+    const angle = screenAngle();
+    let x = e.gamma || 0;
+    let y = e.beta || 0;
+    if (angle === 90) {
+        x = e.beta || 0;
+        y = -(e.gamma || 0);
+    } else if (angle === 270 || angle === -90) {
+        x = -(e.beta || 0);
+        y = e.gamma || 0;
+    } else if (angle === 180) {
+        x = -(e.gamma || 0);
+        y = -(e.beta || 0);
     }
+    return { x, y };
+}
+
+function handleOrientation(e) {
+    if (e.gamma == null && e.beta == null) return;
+    const axes = readTiltAxes(e);
+    mobileInput.gamma = e.gamma;
+    mobileInput.beta = e.beta;
+    mobileInput.tiltX = axes.x;
+    mobileInput.tiltY = axes.y;
+    mobileInput.active = true;
+    mobileInput.fallbackTouch = false;
+
+    if (!mobileInput.calibrated) {
+        mobileInput.zeroX = axes.x;
+        mobileInput.zeroY = axes.y;
+        mobileInput.calibrated = true;
+    }
+
+    if (!uiDiv.classList.contains('hidden')) {
+        const dx = Math.round(axes.x - mobileInput.zeroX);
+        const dy = Math.round(axes.y - mobileInput.zeroY);
+        debugInfo.innerText = `TILT: ON\nX: ${dx} Y: ${dy}`;
+    }
+}
+
+function startListeningForTilt() {
+    if (mobileInput.listening || !window.DeviceOrientationEvent) return;
+    window.addEventListener('deviceorientation', handleOrientation);
+    mobileInput.listening = true;
+}
+
+function requestTiltPermission() {
+    if (typeof DeviceOrientationEvent !== 'undefined' &&
+        typeof DeviceOrientationEvent.requestPermission === 'function') {
+        return DeviceOrientationEvent.requestPermission()
+            .then((response) => {
+                mobileInput.permissionGranted = response === 'granted';
+                if (mobileInput.permissionGranted) startListeningForTilt();
+                else mobileInput.fallbackTouch = true;
+                return mobileInput.permissionGranted;
+            })
+            .catch(() => {
+                mobileInput.fallbackTouch = true;
+                return false;
+            });
+    }
+    mobileInput.permissionGranted = true;
+    startListeningForTilt();
+    return Promise.resolve(true);
+}
+
+function showMobileActionButton(label) {
+    if (!isMobile) return;
+    mobileStartBtn.innerText = label;
+    mobileStartBtn.style.display = 'block';
+}
+
+function hideMobileActionButton() {
+    mobileStartBtn.style.display = 'none';
+}
+
+function canvasPoint(e) {
+    const touch = e.changedTouches ? e.changedTouches[0] : e;
+    const rect = canvas.getBoundingClientRect();
+    return {
+        x: (touch.clientX - rect.left) * (canvas.width / rect.width),
+        y: (touch.clientY - rect.top) * (canvas.height / rect.height)
+    };
 }
 
 function initMobileControls() {
     if (!isMobile) return;
 
-    // Show Start Button logic
-    if (gameState === 'title') {
-        mobileStartBtn.style.display = 'block';
-    }
+    if (gameState === 'title') showMobileActionButton('TAP TO START');
 
-    // Android/Non-iOS immediately listen
     if (window.DeviceOrientationEvent && !('requestPermission' in DeviceOrientationEvent)) {
-        window.addEventListener('deviceorientation', handleOrientation);
+        startListeningForTilt();
     }
 
-    // Bind Start Button for Permission Request (iOS 13+)
-    mobileStartBtn.addEventListener('click', () => {
-        if (typeof DeviceOrientationEvent !== 'undefined' && 
-            typeof DeviceOrientationEvent.requestPermission === 'function') {
-                
-            DeviceOrientationEvent.requestPermission()
-                .then(response => {
-                    if (response === 'granted') {
-                        mobileInput.permissionGranted = true;
-                        window.addEventListener('deviceorientation', handleOrientation);
-                        startGameFromMobile();
-                    } else {
-                        alert("Permission denied. Tilt controls disabled.");
-                        startGameFromMobile();
-                    }
-                })
-                .catch(err => {
-                    console.error(err);
-                    startGameFromMobile(); // Fallback start
-                });
-        } else {
-            // Non-iOS or older
+    mobileStartBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        requestTiltPermission().finally(() => {
+            mobileInput.calibrated = false;
             startGameFromMobile();
-        }
+        });
     });
 
-    // Touch to Fire (during gameplay)
-    canvas.addEventListener('touchstart', (e) => {
-        if (gameState === 'playing') keys.Space = true;
-        // e.preventDefault();
-    }, {passive: false});
-    
-    canvas.addEventListener('touchend', () => {
+    const onTouchStart = (e) => {
+        e.preventDefault();
+        if (gameState === 'title' || gameState === 'gameover') {
+            requestTiltPermission().finally(() => {
+                mobileInput.calibrated = false;
+                startGameFromMobile();
+            });
+            return;
+        }
+        if (gameState !== 'playing') return;
+        const pt = canvasPoint(e);
+        touchSteer.active = true;
+        touchSteer.originX = pt.x;
+        touchSteer.originY = pt.y;
+        touchSteer.dx = 0;
+        touchSteer.dy = 0;
+        keys.Space = true;
+    };
+
+    const onTouchMove = (e) => {
+        if (!touchSteer.active || gameState !== 'playing') return;
+        e.preventDefault();
+        const pt = canvasPoint(e);
+        touchSteer.dx = pt.x - touchSteer.originX;
+        touchSteer.dy = pt.y - touchSteer.originY;
+    };
+
+    const onTouchEnd = (e) => {
+        if (e) e.preventDefault();
+        touchSteer.active = false;
+        touchSteer.dx = 0;
+        touchSteer.dy = 0;
         keys.Space = false;
-    });
+    };
+
+    canvas.addEventListener('touchstart', onTouchStart, { passive: false });
+    canvas.addEventListener('touchmove', onTouchMove, { passive: false });
+    canvas.addEventListener('touchend', onTouchEnd, { passive: false });
+    canvas.addEventListener('touchcancel', onTouchEnd, { passive: false });
 }
 
 function startGameFromMobile() {
-    mobileStartBtn.style.display = 'none';
+    hideMobileActionButton();
     resetGame();
+    setTimeout(() => {
+        if (!mobileInput.active) {
+            mobileInput.fallbackTouch = true;
+            if (!uiDiv.classList.contains('hidden')) {
+                debugInfo.innerText = 'TILT: OFF\nDRAG TO STEER\nHOLD TO FIRE';
+            }
+        }
+    }, 1200);
 }
 
 initMobileControls();
@@ -435,7 +578,7 @@ window.addEventListener('keyup', (e) => {
 
 function resetGame() {
     player.hp = 100;
-    player.x = 275;
+    player.x = ROAD_CENTER_X - player.width / 2;
     player.y = 500; 
     player.angle = 0;
     player.spinSpeed = 0;
@@ -453,17 +596,18 @@ function resetGame() {
     initRoad();
     uiDiv.classList.remove('hidden');
     
-    // Hide start button if game restarted via keyboard
-    mobileStartBtn.style.display = 'none';
+    hideMobileActionButton();
     
     updateHealthUI();
     document.getElementById('scoreVal').innerText = 0;
     
-    // Check sensors
+    if (isMobile) mobileInput.calibrated = false;
     if(mobileInput.active) {
         debugInfo.innerText = "TILT: ACTIVE";
-    } else {
+    } else if (isMobile) {
         debugInfo.innerText = "TILT: WAITING...";
+    } else {
+        debugInfo.innerText = "";
     }
 }
 
@@ -530,9 +674,9 @@ function spawnEnemies() {
         chosenCenter - (topSeg.leftInner - topSeg.leftW/2) :
         chosenCenter - (topSeg.rightInner + topSeg.rightW/2);
 
-    if (Math.random() < 0.015 + (rateMod/100)) enemies.push(new Enemy('slow', spawnX, onLeft, offsetFromBranchCenter));
-    if (Math.random() < 0.005 + (rateMod/100)) enemies.push(new Enemy('rammer', spawnX, onLeft, offsetFromBranchCenter));
-    if (Math.random() < 0.002 + (rateMod/200)) enemies.push(new Enemy('passer', spawnX, onLeft, offsetFromBranchCenter)); 
+    if (Math.random() < 0.015 + (rateMod/100)) trySpawnEnemy('slow', spawnX, onLeft, offsetFromBranchCenter);
+    if (Math.random() < 0.005 + (rateMod/100)) trySpawnEnemy('rammer', spawnX, onLeft, offsetFromBranchCenter);
+    if (Math.random() < 0.002 + (rateMod/200)) trySpawnEnemy('passer', spawnX, onLeft, offsetFromBranchCenter); 
     
     if (Math.random() < 0.003) {
         powerups.push(new PowerUp(chosenCenter - 15, onLeft, offsetFromBranchCenter));
@@ -563,8 +707,7 @@ class Bullet {
 class Mine {
     constructor(x, y) {
         this.x = x; this.y = y; this.width=16; this.height=16;
-        this.active = false;
-        setTimeout(()=>this.active=true, 600);
+        this.active = true;
         this.markedForDeletion = false;
     }
     update() {
@@ -754,6 +897,43 @@ function drawTruckSprite(ctx, x, y, w, h, mainColor, highlightColor, isPlayer) {
     }
 }
 
+function getTundraSprite() {
+    const pack = window.TundranatorSprite;
+    return pack && pack.image ? pack.image : null;
+}
+
+function fitPlayerToSprite() {
+    const sprite = getTundraSprite();
+    if (!sprite) return;
+    const height = 126;
+    const width = Math.max(42, Math.round(height * (sprite.width / sprite.height)));
+    const cx = player.x + player.width / 2;
+    const cy = player.y + player.height / 2;
+    player.width = width;
+    player.height = height;
+    player.x = cx - player.width / 2;
+    player.y = cy - player.height / 2;
+}
+
+function drawPlayerTruck(x, y, w, h, angle) {
+    ctx.save();
+    ctx.translate(x + w/2, y + h/2);
+    ctx.rotate(angle || 0);
+    ctx.translate(-(x + w/2), -(y + h/2));
+
+    const sprite = getTundraSprite();
+    if (sprite) {
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.beginPath();
+        ctx.ellipse(x + w/2 + 3, y + h/2 + 4, w * 0.42, h * 0.42, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.drawImage(sprite, x, y, w, h);
+    } else {
+        drawTruckSprite(ctx, x, y, w, h, '#111', '#333', true);
+    }
+    ctx.restore();
+}
+
 function drawCarSprite(ctx, x, y, w, h, color, type) {
     ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(x + 5, y + 5, w, h);
     drawTires(ctx, x, y, w, h);
@@ -929,7 +1109,9 @@ function drawTitleScreen() {
     const subSize = 3;
     drawPixelText(ctx, "THE FIRSTGEN WARRIOR", canvas.width/2 - (20*6*3)/2, 160, subSize);
 
-    // Removed drawQuarterViewTruck call here
+    const titleTruckH = 156;
+    const titleTruckW = Math.round(titleTruckH * (player.width / player.height));
+    drawPlayerTruck(canvas.width/2 - titleTruckW/2, 408, titleTruckW, titleTruckH, 0);
 
     if (Math.floor(Date.now() / 500) % 2 === 0) {
         ctx.fillStyle = 'white';
@@ -1093,29 +1275,17 @@ function updateGame() {
             if (keys.ArrowUp) dy = -player.speed;
             if (keys.ArrowDown) dy = player.speed;
 
-            // Mobile Tilt Overrides
             if (mobileInput.active) {
-                // Gamma (Left/Right)
-                if (Math.abs(mobileInput.gamma) > 5) {
-                    dx = (mobileInput.gamma / 15) * player.speed;
-                }
-                
-                // Beta (Up/Down) - Center at 45deg
-                // Forward tilt > 45 = Up, Back tilt < 45 = Down
-                const bDiff = mobileInput.beta - 45;
-                if (Math.abs(bDiff) > 5) {
-                    // Inverted Y axis for screen coords (Up is negative Y)
-                    dy = (bDiff / 15) * player.speed; 
-                    // Wait, tilt forward (top away) increases beta?
-                    // Typically: Flat=0, Upright=90.
-                    // Tilt forward (top down) -> Beta increases.
-                    // So higher beta should move UP screen (negative Y).
-                    dy = -dy; 
-                }
-                
-                // Clamp
+                const tiltX = mobileInput.tiltX - mobileInput.zeroX;
+                const tiltY = mobileInput.tiltY - mobileInput.zeroY;
+                if (Math.abs(tiltX) > 4) dx = (tiltX / 14) * player.speed;
+                // Tip the top of the phone away (beta decreases) to drive forward/up the road.
+                if (Math.abs(tiltY) > 4) dy = (tiltY / 14) * player.speed;
                 dx = Math.max(-player.speed, Math.min(player.speed, dx));
                 dy = Math.max(-player.speed, Math.min(player.speed, dy));
+            } else if (isMobile && mobileInput.fallbackTouch && touchSteer.active) {
+                dx = Math.max(-player.speed, Math.min(player.speed, touchSteer.dx / 12));
+                dy = Math.max(-player.speed, Math.min(player.speed, touchSteer.dy / 12));
             }
 
             const collision = checkWallCollision({x: player.x + dx, y: player.y + dy, width: player.width, height: player.height});
@@ -1155,19 +1325,16 @@ function updateGame() {
         }
 
         if (player.visible) {
-            ctx.save();
-            ctx.translate(player.x + player.width/2, player.y + player.height/2);
-            ctx.rotate(player.angle);
-            ctx.translate(-(player.x + player.width/2), -(player.y + player.height/2));
-            drawTruckSprite(ctx, player.x, player.y, player.width, player.height, '#111', '#333', true);
-            ctx.restore();
+            drawPlayerTruck(player.x, player.y, player.width, player.height, player.angle);
         }
 
         bullets.forEach((b, i) => { b.update(); b.draw(); if(b.markedForDeletion) bullets.splice(i, 1); });
         mines.forEach((m, i) => { m.update(); m.draw(); if(m.markedForDeletion) mines.splice(i, 1); });
         
+        enemies.forEach((e) => { e.update(); });
+        resolveEnemyTraffic();
+
         enemies.forEach((e, i) => {
-            e.update(); 
             e.draw();
             bullets.forEach((b) => {
                 if (!b.markedForDeletion && rectIntersect(b, e)) {
@@ -1177,7 +1344,7 @@ function updateGame() {
                 }
             });
             mines.forEach((m) => {
-                if (m.active && !m.markedForDeletion && rectIntersect(m, e)) {
+                if (m.active && !m.markedForDeletion && rectIntersect(m, e, 0)) {
                     // SPIN OUT LOGIC
                     m.markedForDeletion = true; 
                     if (!e.spinning) {
@@ -1216,7 +1383,8 @@ function updateGame() {
             ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(0, canvas.height/2 - 60, canvas.width, 120);
             ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
             ctx.font = '40px Courier New'; ctx.fillText("CRASHED!", canvas.width/2, canvas.height/2 - 10);
-            ctx.font = '20px Courier New'; ctx.fillText("Press SPACE to Restart", canvas.width/2, canvas.height/2 + 30);
+            ctx.font = '20px Courier New'; ctx.fillText(isMobile ? "TAP TO RESTART" : "Press SPACE to Restart", canvas.width/2, canvas.height/2 + 30);
+            if (isMobile) showMobileActionButton('TAP TO RESTART');
         }
 
         spawnEnemies();
@@ -1225,10 +1393,154 @@ function updateGame() {
     requestAnimationFrame(updateGame);
 }
 
-function rectIntersect(r1, r2) {
-    const padding = 4;
+function rectIntersect(r1, r2, padding = 4) {
     return !(r2.x + padding > r1.x + r1.width - padding || r2.x + r2.width - padding < r1.x + padding || 
              r2.y + padding > r1.y + r1.height - padding || r2.y + r2.height - padding < r1.y + padding);
+}
+
+function enemyOverlap(a, b) {
+    const ox = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+    const oy = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+    return { ox, oy, hit: ox > 0 && oy > 0 };
+}
+
+function enemyTravelDir(e) {
+    return e.type === 'passer' ? -1 : 1;
+}
+
+function syncEnemyLaneOffset(e) {
+    const s = getRoadSegmentAt(e.y + e.height / 2) || getRoadSegmentAt(e.y);
+    if (!s) return;
+    const branchCenter = e.onLeft ? s.leftInner - s.leftW / 2 : s.rightInner + s.rightW / 2;
+    e.laneOffset = (e.x + e.width / 2) - branchCenter;
+}
+
+function clampEnemyToRoad(e) {
+    const hit = checkWallCollision(e);
+    if (hit && hit.limit !== undefined) e.x = hit.limit;
+}
+
+function enemyFitsAt(e, x) {
+    return !checkWallCollision({ x, y: e.y, width: e.width, height: e.height });
+}
+
+function trySpawnEnemy(type, spawnX, onLeft, laneOffset) {
+    const probe = { x: spawnX, y: type === 'passer' ? canvas.height + 100 : -100, width: 48, height: 84 };
+    for (const other of enemies) {
+        if (other.markedForDeletion) continue;
+        if (enemyOverlap(probe, other).hit) return;
+        if (Math.abs((probe.x + 24) - (other.x + other.width / 2)) < 52 && Math.abs(probe.y - other.y) < 120) return;
+    }
+    enemies.push(new Enemy(type, spawnX, onLeft, laneOffset));
+}
+
+function findBlockingEnemy(e) {
+    const dir = enemyTravelDir(e);
+    let blocker = null;
+    let bestDist = 150;
+    const eCx = e.x + e.width / 2;
+    for (const other of enemies) {
+        if (other === e || other.markedForDeletion) continue;
+        const distAhead = (other.y - e.y) * dir;
+        if (distAhead <= 8 || distAhead > bestDist) continue;
+        const xGap = Math.abs(eCx - (other.x + other.width / 2));
+        if (xGap < (e.width + other.width) / 2 + 6 && distAhead < bestDist) {
+            blocker = other;
+            bestDist = distAhead;
+        }
+    }
+    return blocker;
+}
+
+function choosePassSide(e, blocker) {
+    const leftX = e.x - 18;
+    const rightX = e.x + 18;
+    const leftOk = enemyFitsAt(e, leftX);
+    const rightOk = enemyFitsAt(e, rightX);
+    if (leftOk && !rightOk) return -1;
+    if (rightOk && !leftOk) return 1;
+    if (!leftOk && !rightOk) return 0;
+    const blockerCx = blocker.x + blocker.width / 2;
+    const eCx = e.x + e.width / 2;
+    if (Math.abs(eCx - blockerCx) > 2) return eCx < blockerCx ? -1 : 1;
+    return e.onLeft ? -1 : 1;
+}
+
+function avoidEnemyTraffic() {
+    for (const e of enemies) {
+        if (e.markedForDeletion || e.spinning) continue;
+        const blocker = findBlockingEnemy(e);
+        if (!blocker) continue;
+        const side = choosePassSide(e, blocker);
+        if (side === 0) {
+            if (e.type !== 'passer') e.y -= 3;
+            else e.y += 3;
+            continue;
+        }
+        const nextX = e.x + side * 3;
+        if (enemyFitsAt(e, nextX)) {
+            e.x = nextX;
+            syncEnemyLaneOffset(e);
+        }
+    }
+}
+
+function separateEnemyPair(a, b) {
+    const overlap = enemyOverlap(a, b);
+    if (!overlap.hit) return false;
+
+    const aCx = a.x + a.width / 2;
+    const bCx = b.x + b.width / 2;
+    let dir = aCx === bCx ? (a.onLeft ? -1 : 1) : (aCx < bCx ? -1 : 1);
+    const push = overlap.ox / 2 + 0.6;
+
+    const aNext = a.x + dir * push;
+    const bNext = b.x - dir * push;
+    const aFits = enemyFitsAt(a, aNext);
+    const bFits = enemyFitsAt(b, bNext);
+
+    if (aFits && bFits) {
+        a.x = aNext;
+        b.x = bNext;
+    } else if (aFits) {
+        a.x += dir * (overlap.ox + 1);
+    } else if (bFits) {
+        b.x -= dir * (overlap.ox + 1);
+    } else {
+        const aBehind = enemyTravelDir(a) > 0 ? a.y < b.y : a.y > b.y;
+        const rear = aBehind ? a : b;
+        if (enemyTravelDir(rear) > 0) rear.y -= overlap.oy + 1;
+        else rear.y += overlap.oy + 1;
+    }
+
+    clampEnemyToRoad(a);
+    clampEnemyToRoad(b);
+    if (!a.spinning) syncEnemyLaneOffset(a);
+    if (!b.spinning) syncEnemyLaneOffset(b);
+    return true;
+}
+
+function resolveEnemyTraffic() {
+    avoidEnemyTraffic();
+    for (let n = 0; n < 4; n++) {
+        let bumped = false;
+        for (let i = 0; i < enemies.length; i++) {
+            for (let j = i + 1; j < enemies.length; j++) {
+                if (enemies[i].markedForDeletion || enemies[j].markedForDeletion) continue;
+                if (separateEnemyPair(enemies[i], enemies[j])) bumped = true;
+            }
+        }
+        if (!bumped) break;
+    }
+}
+
+window.addEventListener('tundranator-sprite-ready', fitPlayerToSprite);
+if (window.TundranatorSprite && window.TundranatorSprite.image) fitPlayerToSprite();
+
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./tundranator-sw.js', { scope: './' }).catch(() => {});
+    });
 }
 
 initRoad();
