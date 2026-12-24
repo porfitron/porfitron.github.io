@@ -1,10 +1,12 @@
-const CACHE = "tundranator-shell-v2";
+const CACHE = "tundranator-shell-v3";
 const ASSETS = [
   "./tundranator.html",
   "./tundranator.webmanifest",
   "./tundra-sprite.js",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
+  "./icons/icon-maskable-192.png",
+  "./icons/icon-maskable-512.png",
   "./icons/apple-touch-icon.png",
   "./icons/favicon-32.png",
   "./assets/tundranator.png",
