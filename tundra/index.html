@@ -1544,10 +1544,18 @@
         if (navigator.vibrate) navigator.vibrate(12);
     }
 
-    function canvasToBlob(canvas) {
-        return new Promise((resolve, reject) => {
-            canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Could not make image")), "image/png");
-        });
+    function dataUrlToBlob(dataUrl) {
+        const parts = String(dataUrl || "").split(",");
+        const mime = ((parts[0] || "").match(/:(.*?);/) || [])[1] || "image/png";
+        const binary = atob(parts[1] || "");
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        return new Blob([bytes], { type: mime });
+    }
+    function canvasToPngBlob(canvas) {
+        const dataUrl = canvas.toDataURL("image/png");
+        if (!dataUrl || dataUrl === "data:,") throw new Error("Could not make image");
+        return dataUrlToBlob(dataUrl);
     }
     function downloadBlob(blob, name) {
         const url = URL.createObjectURL(blob);
@@ -1556,6 +1564,16 @@
         link.download = name;
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+    function isAppleTouch() {
+        return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    }
+    let shareObjectUrl = "";
+    function showShareFallback(blob) {
+        if (shareObjectUrl) URL.revokeObjectURL(shareObjectUrl);
+        shareObjectUrl = URL.createObjectURL(blob);
+        openPhoto(shareObjectUrl, isAppleTouch() ? "Press and hold the image to save or share." : "Share image");
+        if (!isAppleTouch()) downloadBlob(blob, "2003-toyota-tundra-t3.png");
     }
     function drawCover(ctx, image, x, y, w, h) {
         const scale = Math.max(w / image.width, h / image.height);
@@ -1580,11 +1598,16 @@
         const hero = window.TundraHero3D;
         const viewAspect = hero && hero.camera ? hero.camera.aspect : (560 / 300);
         const truckH = Math.round(W / Math.max(1.2, viewAspect || (560 / 300)));
-        const truck = hero && hero.loaded ? hero.captureFrame(W, truckH) : null;
+        let truck = null;
+        try {
+            truck = hero && hero.loaded ? hero.captureFrame(W, truckH) : null;
+        } catch (err) {
+            truck = null;
+        }
         if (truck) {
             ctx.drawImage(truck, 0, 292);
         } else if (sharePoster.complete && sharePoster.naturalWidth) {
-            drawCover(ctx, sharePoster, 0, 180, W, 720);
+            try { drawCover(ctx, sharePoster, 0, 180, W, 720); } catch (err) {}
         }
 
         const shade = ctx.createLinearGradient(0, 860, 0, H);
@@ -1598,10 +1621,10 @@
         const milesLabel = (state.records.length || state.odometer != null) ? miles.toLocaleString("en-US") : "—";
         ctx.fillStyle = "rgba(255,255,255,0.72)";
         ctx.font = "700 28px " + getComputedStyle(document.body).fontFamily;
-        ctx.letterSpacing = "0.14em";
+        if ("letterSpacing" in ctx) ctx.letterSpacing = "0.14em";
         ctx.fillText("2003 TOYOTA TUNDRA T3", 72, H - 214);
 
-        ctx.letterSpacing = "0";
+        if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
         ctx.fillStyle = "#F5F5F7";
         ctx.font = "800 118px " + getComputedStyle(document.body).fontFamily;
         ctx.fillText(milesLabel, 72, H - 92);
@@ -1611,39 +1634,35 @@
         ctx.fillText("mi", 72 + milesWidth + 18, H - 104);
         return canvas;
     }
-    async function shareTruck() {
+    function finishShare() {
+        if (!shareBtn) return;
+        shareBtn.disabled = false;
+        shareBtn.removeAttribute("aria-busy");
+    }
+    function shareTruck() {
         if (!shareBtn || shareBtn.disabled) return;
         shareBtn.disabled = true;
         shareBtn.setAttribute("aria-busy", "true");
         buzz();
-        const miles = currentMiles();
-        const milesLabel = (state.records.length || state.odometer != null) ? miles.toLocaleString("en-US") + " mi" : "mileage not recorded";
-        const title = "2003 Toyota Tundra T3";
-        const text = title + " · " + milesLabel;
         const filename = "2003-toyota-tundra-t3.png";
+        let blob = null;
         try {
-            const blob = await canvasToBlob(buildShareCard());
+            blob = canvasToPngBlob(buildShareCard());
             const file = new File([blob], filename, { type: "image/png" });
-            const payload = { files: [file], title, text };
+            const payload = { files: [file] };
             if (navigator.share && (!navigator.canShare || navigator.canShare(payload))) {
-                await navigator.share(payload);
-            } else {
-                downloadBlob(blob, filename);
-                toast("Share image saved");
+                Promise.resolve(navigator.share(payload)).catch((err) => {
+                    if (err && err.name === "AbortError") return;
+                    showShareFallback(blob);
+                }).finally(finishShare);
+                return;
             }
+            showShareFallback(blob);
         } catch (err) {
-            if (err && err.name === "AbortError") return;
-            try {
-                const blob = await canvasToBlob(buildShareCard());
-                downloadBlob(blob, filename);
-                toast("Share image saved");
-            } catch (saveErr) {
-                toast("Couldn’t share the truck");
-            }
-        } finally {
-            shareBtn.disabled = false;
-            shareBtn.removeAttribute("aria-busy");
+            if (blob) showShareFallback(blob);
+            else toast("Couldn’t make the share image");
         }
+        finishShare();
     }
 
     function openSheet(html, options) {

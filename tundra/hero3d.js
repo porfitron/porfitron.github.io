@@ -853,36 +853,44 @@ class TundraHero3D {
     const prevAspect = this.camera.aspect;
     const prevFov = this.camera.fov;
     const wasAutoRotate = this.controls ? this.controls.autoRotate : false;
-    if (this.controls) this.controls.autoRotate = false;
+    let copy = null;
+    try {
+      if (this.controls) this.controls.autoRotate = false;
 
-    const w = Math.max(1, Math.round(width));
-    const h = Math.max(1, Math.round(height));
-    this.renderer.setPixelRatio(1);
-    this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
-    if (this.floor) this.floor.visible = false;
-    if (this.controls) this.controls.update();
-    this.renderer.render(this.scene, this.camera);
-
-    const copy = document.createElement('canvas');
-    copy.width = w;
-    copy.height = h;
-    copy.getContext('2d').drawImage(this.renderer.domElement, 0, 0);
-
-    if (this.floor) this.floor.visible = true;
-    this.renderer.setPixelRatio(prevPixelRatio);
-    if (this.host) {
-      this.resize();
-    } else {
-      this.renderer.setSize(Math.max(1, prevSize.x), Math.max(1, prevSize.y), false);
-      this.camera.aspect = prevAspect;
-      this.camera.fov = prevFov;
+      const w = Math.max(1, Math.round(width));
+      const h = Math.max(1, Math.round(height));
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(w, h, false);
+      this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
+      if (this.floor) this.floor.visible = false;
+      if (this.controls) this.controls.update();
+      this.renderer.render(this.scene, this.camera);
+
+      copy = document.createElement('canvas');
+      copy.width = w;
+      copy.height = h;
+      const ctx = copy.getContext('2d');
+      if (!ctx) return null;
+      ctx.drawImage(this.renderer.domElement, 0, 0);
+      return copy;
+    } catch (err) {
+      console.warn('TundraHero3D capture failed:', err);
+      return null;
+    } finally {
+      if (this.floor) this.floor.visible = true;
+      this.renderer.setPixelRatio(prevPixelRatio);
+      if (this.host) {
+        this.resize();
+      } else {
+        this.renderer.setSize(Math.max(1, prevSize.x || 1), Math.max(1, prevSize.y || 1), false);
+        this.camera.aspect = prevAspect;
+        this.camera.fov = prevFov;
+        this.camera.updateProjectionMatrix();
+      }
+      if (this.controls) this.controls.autoRotate = wasAutoRotate;
+      this.renderOnce();
     }
-    if (this.controls) this.controls.autoRotate = wasAutoRotate;
-    this.renderOnce();
-    return copy;
   }
 
   shouldRun() {
