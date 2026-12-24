@@ -1,4 +1,4 @@
-const CACHE = "tundranator-shell-v1";
+const CACHE = "tundranator-shell-v2";
 const ASSETS = [
   "./tundranator.html",
   "./tundranator.webmanifest",
