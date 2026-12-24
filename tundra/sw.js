@@ -1,4 +1,4 @@
-const CACHE = "tundra-shell-v6";
+const CACHE = "tundra-shell-v8";
 const ASSETS = [
   "./",
   "./index.html",
@@ -8,6 +8,10 @@ const ASSETS = [
   "./vendor/three.module.min.js",
   "./vendor/three.core.min.js",
   "./vendor/loaders/GLTFLoader.js",
+  "./vendor/loaders/DRACOLoader.js",
+  "./vendor/draco/draco_decoder.js",
+  "./vendor/draco/draco_decoder.wasm",
+  "./vendor/draco/draco_wasm_wrapper.js",
   "./vendor/utils/BufferGeometryUtils.js",
   "./vendor/controls/OrbitControls.js",
   "./data/service-history.csv",

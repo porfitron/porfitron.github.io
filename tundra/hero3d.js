@@ -1,8 +1,16 @@
 import * as THREE from 'three';
 import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
+import { DRACOLoader } from './vendor/loaders/DRACOLoader.js';
 import { OrbitControls } from './vendor/controls/OrbitControls.js';
 
 const MODEL_URL = './t3-tundra.glb';
+const DRACO_DECODER_PATH = './vendor/draco/';
+
+const HIDDEN_UNDERBODY = /^(Engine|Air_Cleaner|Washer_Bottle|Engine_Fuse|Anti_Lock|AC_Compressor|Power_Brake|Master_Cylinder|Engine_Brain|Engine_Part_Battery|Alternator|Engine_Frame|Transmission|Rear_Drive_Shaft|Rear_Axle|R_Front_Knee|R_Axle|L_Front_Knee|L_Axle|Exhaust_System|Carrier_Assembly|Transfer_Case|Radiator)/i;
+
+const PAINT_BLACK = new THREE.Color(0x0b0c10);
+const TITANIUM = new THREE.Color(0x8d9298);
+const CHROME = new THREE.Color(0xc5c9ce);
 
 /**
  * Build a custom dark automotive studio light-box environment for PMREM reflections.
@@ -121,12 +129,11 @@ class TundraHero3D {
         alpha: true,
         powerPreference: 'high-performance',
       });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.24;
       renderer.outputColorSpace = THREE.SRGBColorSpace;
-      renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.enabled = false;
 
       const canvas = renderer.domElement;
       canvas.className = 'hero-canvas';
@@ -190,16 +197,6 @@ class TundraHero3D {
 
       const key = new THREE.DirectionalLight(0xffffff, 2.2);
       key.position.set(5.2, 6.8, 5.5);
-      key.castShadow = true;
-      key.shadow.mapSize.set(1024, 1024);
-      key.shadow.camera.near = 1;
-      key.shadow.camera.far = 20;
-      const d = 4.2;
-      key.shadow.camera.left = -d;
-      key.shadow.camera.right = d;
-      key.shadow.camera.top = d;
-      key.shadow.camera.bottom = -d;
-      key.shadow.bias = -0.0005;
       scene.add(key);
 
       const fill = new THREE.DirectionalLight(0xbcd0ff, 0.95);
@@ -210,10 +207,13 @@ class TundraHero3D {
       rim.position.set(-3.8, 4.0, -5.8);
       scene.add(rim);
 
-      // Subtle red rim accent on the dark floor/body rear
+          // Subtle red rim accent on the dark floor/body rear
       const redAccent = new THREE.PointLight(0xeb0a1e, 1.8, 9, 1.6);
       redAccent.position.set(-2.6, 0.9, -4.0);
       scene.add(redAccent);
+
+      this.dracoLoader = new DRACOLoader();
+      this.dracoLoader.setDecoderPath(DRACO_DECODER_PATH);
 
       // Grounded dark showroom disc + soft contact shadow
       const { shadowTex, floorTex } = createFloorTextures();
@@ -258,20 +258,86 @@ class TundraHero3D {
     }
   }
 
+  prepareModel(model) {
+    model.traverse((obj) => {
+      if (HIDDEN_UNDERBODY.test(obj.name || '')) {
+        obj.visible = false;
+        return;
+      }
+      if (!obj.isMesh) return;
+      obj.castShadow = false;
+      obj.receiveShadow = false;
+      const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const mat of materials) {
+        if (!mat) continue;
+        const name = (mat.name || '').toLowerCase();
+        if (name.includes('carpaint') && !name.includes('exhaust')) {
+          mat.color.copy(PAINT_BLACK);
+          mat.metalness = 0.22;
+          mat.roughness = 0.18;
+          if ('clearcoat' in mat) {
+            mat.clearcoat = 1;
+            mat.clearcoatRoughness = 0.08;
+          }
+        } else if (name.includes('rim')) {
+          mat.color.copy(TITANIUM);
+          mat.metalness = 0.88;
+          mat.roughness = 0.28;
+        } else if (name.includes('chrome') || name.includes('mattemetal')) {
+          mat.color.copy(CHROME);
+          mat.metalness = 1;
+          mat.roughness = Math.min(mat.roughness ?? 0.2, 0.18);
+        } else if (name.includes('brakedisk')) {
+          mat.metalness = 0.7;
+          mat.roughness = 0.42;
+        }
+        if (mat.transparent) {
+          mat.depthWrite = false;
+        }
+        mat.needsUpdate = true;
+      }
+    });
+
+    const visibleBox = () => {
+      const box = new THREE.Box3();
+      model.updateMatrixWorld(true);
+      model.traverse((obj) => {
+        if (!obj.isMesh || !obj.visible) return;
+        let parent = obj.parent;
+        while (parent) {
+          if (!parent.visible) return;
+          parent = parent.parent;
+        }
+        box.expandByObject(obj);
+      });
+      return box;
+    };
+
+    let box = visibleBox();
+    let size = box.getSize(new THREE.Vector3());
+    if (size.x > size.z * 1.15) {
+      model.rotation.y = Math.PI / 2;
+      box = visibleBox();
+      size = box.getSize(new THREE.Vector3());
+    }
+    const center = box.getCenter(new THREE.Vector3());
+    model.position.x -= center.x;
+    model.position.z -= center.z;
+    model.position.y -= box.min.y;
+    model.updateMatrixWorld(true);
+    return size;
+  }
+
   loadModel() {
     if (this.loading || this.loaded || this.failed) return;
     this.loading = true;
     const loader = new GLTFLoader();
+    if (this.dracoLoader) loader.setDRACOLoader(this.dracoLoader);
     loader.load(
       MODEL_URL,
       (gltf) => {
         const model = gltf.scene;
-        model.traverse((obj) => {
-          if (obj.isMesh) {
-            obj.castShadow = true;
-            obj.receiveShadow = true;
-          }
-        });
+        this.prepareModel(model);
         this.scene.add(model);
         this.loaded = true;
         this.loading = false;
