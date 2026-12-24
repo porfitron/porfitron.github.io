@@ -174,6 +174,206 @@ function addBedDecals(scene, onReady) {
   });
 }
 
+function createGrilleBadge(texture) {
+  const width = 0.172;
+  const height = width * (texture.image.height / texture.image.width);
+  const geometry = new THREE.PlaneGeometry(width, height);
+  const material = new THREE.MeshBasicMaterial({
+    map: texture,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
+    side: THREE.FrontSide,
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  // Right side of the grille as viewed from the front, inset from the outer frame.
+  mesh.position.set(0.286, 0.978, 2.490);
+  mesh.name = 'T3_Grille_Badge';
+  return mesh;
+}
+
+function addGrilleBadge(scene, onReady) {
+  new THREE.TextureLoader().load('./t3-grille-badge.png', (texture) => {
+    scene.add(createGrilleBadge(prepareDecalTexture(texture)));
+    if (onReady) onReady();
+  });
+}
+
+function tonneauQuarter(t) {
+  const u = Math.min(1, Math.max(0, t));
+  return {
+    out: Math.sin(u * Math.PI * 0.5),
+    drop: 1 - Math.cos(u * Math.PI * 0.5),
+  };
+}
+
+function lerpTonneauKeys(z, keys) {
+  if (z >= keys[0][0]) return keys[0][1];
+  const last = keys[keys.length - 1];
+  if (z <= last[0]) return last[1];
+  for (let i = 0; i < keys.length - 1; i++) {
+    const [z0, v0] = keys[i];
+    const [z1, v1] = keys[i + 1];
+    if (z <= z0 && z >= z1) {
+      const t = (z0 - z) / (z0 - z1);
+      return v0 + (v1 - v0) * t;
+    }
+  }
+  return last[1];
+}
+
+function bedOuterHalfWidth(z) {
+  return lerpTonneauKeys(z, [
+    [-0.538, 0.876],
+    [-0.70, 0.882],
+    [-0.90, 0.892],
+    [-1.20, 0.916],
+    [-1.50, 0.924],
+    [-1.80, 0.900],
+    [-2.10, 0.868],
+    [-2.35, 0.858],
+    [-2.50, 0.848],
+  ]);
+}
+
+function tonneauHalfFlat(z) {
+  return lerpTonneauKeys(z, [
+    [-0.538, 0.825],
+    [-1.50, 0.846],
+    [-2.05, 0.830],
+    [-2.35, 0.830],
+    [-2.50, 0.827],
+  ]);
+}
+
+function tonneauWrapDrop(z) {
+  return lerpTonneauKeys(z, [
+    [-0.538, 0.073],
+    [-1.50, 0.077],
+    [-2.05, 0.066],
+    [-2.50, 0.054],
+  ]);
+}
+
+function createTonneauGeometry() {
+  const zFront = -0.538;
+  const zRear = -2.452;
+  const yTop = 1.386;
+  const thickness = 0.016;
+  const rearWrap = 0.021;
+  const rearOverhang = 0.008;
+  const rearDrop = 0.059;
+  const frontRound = 0.024;
+  const nz = 52;
+  const nFlat = 12;
+  const nWrap = 16;
+  const nx = nFlat + nWrap * 2;
+
+  const xAt = (j, z) => {
+    const halfFlat = tonneauHalfFlat(z);
+    const outer = bedOuterHalfWidth(z);
+    const wrapWidth = Math.max(0.02, outer - halfFlat);
+    if (j < nWrap) {
+      const t = 1 - j / nWrap;
+      return -(halfFlat + wrapWidth * Math.sin(t * Math.PI * 0.5));
+    }
+    if (j > nWrap + nFlat) {
+      const t = (j - nWrap - nFlat) / nWrap;
+      return halfFlat + wrapWidth * Math.sin(t * Math.PI * 0.5);
+    }
+    const t = (j - nWrap) / nFlat;
+    return -halfFlat + t * halfFlat * 2;
+  };
+
+  const pointAt = (j, i, inset) => {
+    const zFlat = zFront + (i / nz) * (zRear - zFront);
+    const rearT = zFlat <= zRear + rearWrap ? Math.min(1, (zRear + rearWrap - zFlat) / rearWrap) : 0;
+    const rearQ = tonneauQuarter(rearT);
+    const z = zFlat - rearOverhang * rearQ.out;
+    const x = xAt(j, zFlat);
+    let sideT = 0;
+    if (j < nWrap) sideT = 1 - j / nWrap;
+    else if (j > nWrap + nFlat) sideT = (j - nWrap - nFlat) / nWrap;
+    const sideQ = tonneauQuarter(sideT);
+    const frontT = zFlat >= zFront && zFlat <= zFront + frontRound ? (zFront + frontRound - zFlat) / frontRound : 0;
+    let y = yTop - tonneauWrapDrop(zFlat) * sideQ.drop - rearDrop * rearQ.drop * (1 - 0.28 * sideQ.drop);
+    y -= 0.012 * tonneauQuarter(frontT).drop;
+    if (inset) {
+      y -= thickness;
+      const pull = 0.012 * sideQ.drop;
+      return new THREE.Vector3(
+        x - Math.sign(x || 1) * pull,
+        y,
+        z + 0.01 * rearQ.drop
+      );
+    }
+    return new THREE.Vector3(x, y, z);
+  };
+
+  const positions = [];
+  const indices = [];
+  const pushVertex = (v) => {
+    positions.push(v.x, v.y, v.z);
+    return positions.length / 3 - 1;
+  };
+
+  const outer = [];
+  const inner = [];
+  for (let i = 0; i <= nz; i++) {
+    outer[i] = [];
+    inner[i] = [];
+    for (let j = 0; j <= nx; j++) {
+      outer[i][j] = pushVertex(pointAt(j, i, false));
+      inner[i][j] = pushVertex(pointAt(j, i, true));
+    }
+  }
+
+  const addQuad = (a, b, c, d) => {
+    indices.push(a, b, c, a, c, d);
+  };
+
+  for (let i = 0; i < nz; i++) {
+    for (let j = 0; j < nx; j++) {
+      addQuad(outer[i][j], outer[i][j + 1], outer[i + 1][j + 1], outer[i + 1][j]);
+      addQuad(inner[i][j], inner[i + 1][j], inner[i + 1][j + 1], inner[i][j + 1]);
+    }
+  }
+
+  for (let i = 0; i < nz; i++) {
+    addQuad(outer[i][0], outer[i + 1][0], inner[i + 1][0], inner[i][0]);
+    addQuad(outer[i][nx], inner[i][nx], inner[i + 1][nx], outer[i + 1][nx]);
+  }
+  for (let j = 0; j < nx; j++) {
+    addQuad(outer[0][j], inner[0][j], inner[0][j + 1], outer[0][j + 1]);
+    addQuad(outer[nz][j], outer[nz][j + 1], inner[nz][j + 1], inner[nz][j]);
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function createTonneauCover() {
+  const material = new THREE.MeshPhysicalMaterial({
+    color: PAINT_BLACK,
+    metalness: 0.22,
+    roughness: 0.18,
+    clearcoat: 1,
+    clearcoatRoughness: 0.08,
+  });
+  const mesh = new THREE.Mesh(createTonneauGeometry(), material);
+  mesh.name = 'Tonneau_Cover';
+  return mesh;
+}
+
+function addTonneauCover(scene) {
+  scene.add(createTonneauCover());
+}
+
 /**
  * Build a custom dark automotive studio light-box environment for PMREM reflections.
  * Overhead and side strip softboxes trace crisp specular lines along gloss-black bodywork.
@@ -215,27 +415,60 @@ function buildStudioEnvironment(renderer) {
   return rt.texture;
 }
 
+const SHADOW_PLANE = { width: 4.8, length: 8.4 };
+const TIRE_CONTACTS = [
+  [0.756, 1.761],
+  [-0.755, 1.759],
+  [0.757, -1.39],
+  [-0.755, -1.393],
+];
+
 /**
  * Create a soft radial contact shadow + subtle showroom floor sheen texture
  */
 function createFloorTextures() {
-  // Ground shadow blob directly beneath the tires & chassis
   const sc = document.createElement('canvas');
-  sc.width = 256;
-  sc.height = 512;
+  sc.width = 512;
+  sc.height = 1024;
   const sctx = sc.getContext('2d');
-  sctx.clearRect(0, 0, 256, 512);
-  const g = sctx.createRadialGradient(128, 256, 20, 128, 256, 128);
-  g.addColorStop(0.0, 'rgba(0,0,0,0.92)');
-  g.addColorStop(0.55, 'rgba(0,0,0,0.68)');
-  g.addColorStop(0.82, 'rgba(0,0,0,0.22)');
-  g.addColorStop(1.0, 'rgba(0,0,0,0)');
-  sctx.save();
-  sctx.scale(1, 2.0);
-  sctx.fillStyle = g;
-  sctx.fillRect(0, 0, 256, 256);
-  sctx.restore();
+  sctx.clearRect(0, 0, sc.width, sc.height);
+
+  const toCanvas = (x, z) => ({
+    x: ((x + SHADOW_PLANE.width / 2) / SHADOW_PLANE.width) * sc.width,
+    y: ((SHADOW_PLANE.length / 2 - z) / SHADOW_PLANE.length) * sc.height,
+  });
+
+  const drawBlob = (x, z, radiusX, radiusZ, alpha) => {
+    const center = toCanvas(x, z);
+    const scaleX = (radiusX / SHADOW_PLANE.width) * sc.width;
+    const scaleY = (radiusZ / SHADOW_PLANE.length) * sc.height;
+    sctx.save();
+    sctx.translate(center.x, center.y);
+    sctx.scale(scaleX, scaleY);
+    const gradient = sctx.createRadialGradient(0, 0, 0.02, 0, 0, 1);
+    gradient.addColorStop(0, `rgba(0,0,0,${alpha})`);
+    gradient.addColorStop(0.28, `rgba(0,0,0,${alpha * 0.78})`);
+    gradient.addColorStop(0.52, `rgba(0,0,0,${alpha * 0.46})`);
+    gradient.addColorStop(0.74, `rgba(0,0,0,${alpha * 0.2})`);
+    gradient.addColorStop(0.9, `rgba(0,0,0,${alpha * 0.06})`);
+    gradient.addColorStop(1, 'rgba(0,0,0,0)');
+    sctx.fillStyle = gradient;
+    sctx.beginPath();
+    sctx.arc(0, 0, 1, 0, Math.PI * 2);
+    sctx.fill();
+    sctx.restore();
+  };
+
+  // Wide soft wash so the truck sits in shade, then a chassis core and tire contacts.
+  drawBlob(0, 0.02, 1.78, 3.24, 0.62);
+  drawBlob(0, 0.05, 1.32, 2.78, 0.7);
+  drawBlob(0, 0.08, 0.9, 2.28, 0.64);
+  for (const [x, z] of TIRE_CONTACTS) {
+    drawBlob(x, z, 0.48, 0.54, 0.88);
+  }
+
   const shadowTex = new THREE.CanvasTexture(sc);
+  shadowTex.needsUpdate = true;
 
   // Subtle dark showroom floor pool fading smoothly into #000
   const fc = document.createElement('canvas');
@@ -243,9 +476,9 @@ function createFloorTextures() {
   fc.height = 512;
   const fctx = fc.getContext('2d');
   const fg = fctx.createRadialGradient(256, 256, 18, 256, 256, 250);
-  fg.addColorStop(0.0, 'rgba(38,42,50,0.95)');
-  fg.addColorStop(0.45, 'rgba(20,22,27,0.75)');
-  fg.addColorStop(0.78, 'rgba(8,9,11,0.32)');
+  fg.addColorStop(0.0, 'rgba(16,18,22,0.92)');
+  fg.addColorStop(0.45, 'rgba(9,10,13,0.7)');
+  fg.addColorStop(0.78, 'rgba(4,5,6,0.28)');
   fg.addColorStop(1.0, 'rgba(0,0,0,0)');
   fctx.fillStyle = fg;
   fctx.fillRect(0, 0, 512, 512);
@@ -289,6 +522,7 @@ class TundraHero3D {
       const renderer = new THREE.WebGLRenderer({
         antialias: true,
         alpha: true,
+        preserveDrawingBuffer: true,
         powerPreference: 'high-performance',
       });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -383,9 +617,11 @@ class TundraHero3D {
         new THREE.PlaneGeometry(11, 11),
         new THREE.MeshStandardMaterial({
           map: floorTex,
+          color: 0x16181c,
           transparent: true,
-          roughness: 0.72,
-          metalness: 0.15,
+          roughness: 0.9,
+          metalness: 0.04,
+          envMapIntensity: 0.28,
           depthWrite: false,
         })
       );
@@ -393,13 +629,14 @@ class TundraHero3D {
       floor.position.y = -0.003;
       floor.receiveShadow = true;
       scene.add(floor);
+      this.floor = floor;
 
       const shadowPlane = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.65, 6.2),
+        new THREE.PlaneGeometry(SHADOW_PLANE.width, SHADOW_PLANE.length),
         new THREE.MeshBasicMaterial({
           map: shadowTex,
           transparent: true,
-          opacity: 0.92,
+          opacity: 1,
           depthWrite: false,
         })
       );
@@ -513,7 +750,9 @@ class TundraHero3D {
         this.prepareModel(model);
         this.scene.add(model);
         addTrdExhaustTips(this.scene);
+        addTonneauCover(this.scene);
         addBedDecals(this.scene, () => this.renderOnce());
+        addGrilleBadge(this.scene, () => this.renderOnce());
         this.loaded = true;
         this.loading = false;
         this.resize();
@@ -604,6 +843,46 @@ class TundraHero3D {
     if (!this.renderer || !this.scene || !this.camera) return;
     if (this.controls) this.controls.update();
     this.renderer.render(this.scene, this.camera);
+  }
+
+  captureFrame(width, height) {
+    if (!this.renderer || !this.scene || !this.camera || !this.loaded) return null;
+
+    const prevPixelRatio = this.renderer.getPixelRatio();
+    const prevSize = this.renderer.getSize(new THREE.Vector2());
+    const prevAspect = this.camera.aspect;
+    const prevFov = this.camera.fov;
+    const wasAutoRotate = this.controls ? this.controls.autoRotate : false;
+    if (this.controls) this.controls.autoRotate = false;
+
+    const w = Math.max(1, Math.round(width));
+    const h = Math.max(1, Math.round(height));
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    if (this.floor) this.floor.visible = false;
+    if (this.controls) this.controls.update();
+    this.renderer.render(this.scene, this.camera);
+
+    const copy = document.createElement('canvas');
+    copy.width = w;
+    copy.height = h;
+    copy.getContext('2d').drawImage(this.renderer.domElement, 0, 0);
+
+    if (this.floor) this.floor.visible = true;
+    this.renderer.setPixelRatio(prevPixelRatio);
+    if (this.host) {
+      this.resize();
+    } else {
+      this.renderer.setSize(Math.max(1, prevSize.x), Math.max(1, prevSize.y), false);
+      this.camera.aspect = prevAspect;
+      this.camera.fov = prevFov;
+      this.camera.updateProjectionMatrix();
+    }
+    if (this.controls) this.controls.autoRotate = wasAutoRotate;
+    this.renderOnce();
+    return copy;
   }
 
   shouldRun() {

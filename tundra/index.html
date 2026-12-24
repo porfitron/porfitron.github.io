@@ -113,6 +113,26 @@
             white-space: nowrap;
         }
         .odo svg { width: 16px; height: 16px; color: var(--red-ink); }
+        .appbar-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex: none;
+        }
+        .share-btn {
+            width: 34px;
+            height: 34px;
+            border: 0;
+            padding: 0;
+            border-radius: 50%;
+            background: var(--elev);
+            color: var(--ink);
+            display: grid;
+            place-items: center;
+            flex: none;
+        }
+        .share-btn svg { width: 17px; height: 17px; }
+        .share-btn:disabled { opacity: 0.45; }
 
         /* Tab bar */
         .tabbar {
@@ -755,10 +775,15 @@
         <header class="appbar" id="appbar">
             <div class="appbar-in">
                 <h1 id="screenTitle">Tundra</h1>
-                <button class="odo js-odo" id="odoBtn" type="button" aria-label="Update odometer">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 16a8 8 0 1 1 15 0M12 13l4-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
-                    <span id="odoText">— mi</span>
-                </button>
+                <div class="appbar-actions">
+                    <button class="odo js-odo" id="odoBtn" type="button" aria-label="Update odometer">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 16a8 8 0 1 1 15 0M12 13l4-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+                        <span id="odoText">— mi</span>
+                    </button>
+                    <button class="share-btn" id="shareBtn" type="button" aria-label="Share truck">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2v11.2M8.2 6.8 12 3l3.8 3.8" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 10.2H6.2A2.2 2.2 0 0 0 4 12.4V19a2.2 2.2 0 0 0 2.2 2.2h11.6A2.2 2.2 0 0 0 20 19v-6.6a2.2 2.2 0 0 0-2.2-2.2H17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
+                </div>
             </div>
         </header>
         <main id="main">
@@ -881,7 +906,11 @@
     const odoText = document.getElementById("odoText");
     const dueBadge = document.getElementById("dueBadge");
     const appbar = document.getElementById("appbar");
+    const shareBtn = document.getElementById("shareBtn");
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const SHARE_POSTER = "/listings/terminator/t3-tundra_0655.jpeg";
+    const sharePoster = new Image();
+    sharePoster.src = SHARE_POSTER;
 
     function esc(value) {
         return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
@@ -1515,6 +1544,108 @@
         if (navigator.vibrate) navigator.vibrate(12);
     }
 
+    function canvasToBlob(canvas) {
+        return new Promise((resolve, reject) => {
+            canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Could not make image")), "image/png");
+        });
+    }
+    function downloadBlob(blob, name) {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = name;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+    function drawCover(ctx, image, x, y, w, h) {
+        const scale = Math.max(w / image.width, h / image.height);
+        const dw = image.width * scale;
+        const dh = image.height * scale;
+        ctx.drawImage(image, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+    }
+    function buildShareCard() {
+        const W = 1080;
+        const H = 1350;
+        const canvas = document.createElement("canvas");
+        canvas.width = W;
+        canvas.height = H;
+        const ctx = canvas.getContext("2d");
+        const bg = ctx.createRadialGradient(W * 0.5, H * 0.36, 40, W * 0.5, H * 0.38, W * 0.78);
+        bg.addColorStop(0, "#181a20");
+        bg.addColorStop(0.62, "#090a0d");
+        bg.addColorStop(1, "#000000");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, W, H);
+
+        const hero = window.TundraHero3D;
+        const viewAspect = hero && hero.camera ? hero.camera.aspect : (560 / 300);
+        const truckH = Math.round(W / Math.max(1.2, viewAspect || (560 / 300)));
+        const truck = hero && hero.loaded ? hero.captureFrame(W, truckH) : null;
+        if (truck) {
+            ctx.drawImage(truck, 0, 292);
+        } else if (sharePoster.complete && sharePoster.naturalWidth) {
+            drawCover(ctx, sharePoster, 0, 180, W, 720);
+        }
+
+        const shade = ctx.createLinearGradient(0, 860, 0, H);
+        shade.addColorStop(0, "rgba(0,0,0,0)");
+        shade.addColorStop(0.42, "rgba(0,0,0,0.7)");
+        shade.addColorStop(1, "#000000");
+        ctx.fillStyle = shade;
+        ctx.fillRect(0, 860, W, H - 860);
+
+        const miles = currentMiles();
+        const milesLabel = (state.records.length || state.odometer != null) ? miles.toLocaleString("en-US") : "—";
+        ctx.fillStyle = "rgba(255,255,255,0.72)";
+        ctx.font = "700 28px " + getComputedStyle(document.body).fontFamily;
+        ctx.letterSpacing = "0.14em";
+        ctx.fillText("2003 TOYOTA TUNDRA T3", 72, H - 214);
+
+        ctx.letterSpacing = "0";
+        ctx.fillStyle = "#F5F5F7";
+        ctx.font = "800 118px " + getComputedStyle(document.body).fontFamily;
+        ctx.fillText(milesLabel, 72, H - 92);
+        const milesWidth = ctx.measureText(milesLabel).width;
+        ctx.fillStyle = "rgba(255,255,255,0.75)";
+        ctx.font = "700 42px " + getComputedStyle(document.body).fontFamily;
+        ctx.fillText("mi", 72 + milesWidth + 18, H - 104);
+        return canvas;
+    }
+    async function shareTruck() {
+        if (!shareBtn || shareBtn.disabled) return;
+        shareBtn.disabled = true;
+        shareBtn.setAttribute("aria-busy", "true");
+        buzz();
+        const miles = currentMiles();
+        const milesLabel = (state.records.length || state.odometer != null) ? miles.toLocaleString("en-US") + " mi" : "mileage not recorded";
+        const title = "2003 Toyota Tundra T3";
+        const text = title + " · " + milesLabel;
+        const filename = "2003-toyota-tundra-t3.png";
+        try {
+            const blob = await canvasToBlob(buildShareCard());
+            const file = new File([blob], filename, { type: "image/png" });
+            const payload = { files: [file], title, text };
+            if (navigator.share && (!navigator.canShare || navigator.canShare(payload))) {
+                await navigator.share(payload);
+            } else {
+                downloadBlob(blob, filename);
+                toast("Share image saved");
+            }
+        } catch (err) {
+            if (err && err.name === "AbortError") return;
+            try {
+                const blob = await canvasToBlob(buildShareCard());
+                downloadBlob(blob, filename);
+                toast("Share image saved");
+            } catch (saveErr) {
+                toast("Couldn’t share the truck");
+            }
+        } finally {
+            shareBtn.disabled = false;
+            shareBtn.removeAttribute("aria-busy");
+        }
+    }
+
     function openSheet(html, options) {
         const head = options && options.head;
         sheet.classList.remove("closing", "dragging");
@@ -1684,6 +1815,7 @@
         const tab = t.closest(".tabbar button[data-view]");
         if (tab) { go(tab.dataset.view); return; }
         if (t.closest(".js-odo")) { openOdo(); return; }
+        if (t.closest("#shareBtn")) { shareTruck(); return; }
         const jump = t.closest("[data-view]");
         if (jump) { go(jump.dataset.view); return; }
         const anchor = t.closest("[data-jump]");
