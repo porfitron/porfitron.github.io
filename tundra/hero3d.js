@@ -97,6 +97,8 @@ class TundraHero3D {
     this.resumeTimer = 0;
     this.io = null;
     this.ro = null;
+    this.defaultDistance = 0;
+    this.activePointers = new Set();
     this.reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     this.clock = new THREE.Clock();
 
@@ -126,7 +128,7 @@ class TundraHero3D {
       const canvas = renderer.domElement;
       canvas.className = 'hero-canvas';
       canvas.setAttribute('aria-label', 'Interactive 3D view of 2003 Toyota Tundra T3');
-      canvas.style.touchAction = 'pan-y';
+      this.bindCanvasGestures(canvas);
 
       canvas.addEventListener('webglcontextlost', (e) => {
         e.preventDefault();
@@ -150,7 +152,8 @@ class TundraHero3D {
       controls.target.set(0.0, 0.50, 0.05);
       controls.enableDamping = true;
       controls.dampingFactor = 0.065;
-      controls.enableZoom = false;
+      controls.enableZoom = true;
+      controls.zoomSpeed = 0.9;
       controls.enablePan = false;
       controls.minPolarAngle = Math.PI * 0.24;
       controls.maxPolarAngle = Math.PI * 0.485;
@@ -158,6 +161,10 @@ class TundraHero3D {
       controls.autoRotate = !this.reduceMotion.matches;
       controls.autoRotateSpeed = 0.52;
       controls.update();
+      this.defaultDistance = camera.position.distanceTo(controls.target);
+      controls.minDistance = Math.max(4.15, this.defaultDistance * 0.56);
+      controls.maxDistance = this.defaultDistance * 1.16;
+      canvas.style.touchAction = 'pan-y';
 
       controls.addEventListener('start', () => {
         this.interacting = true;
@@ -325,6 +332,39 @@ class TundraHero3D {
     this.host = null;
   }
 
+  bindCanvasGestures(canvas) {
+    const syncTouchAction = () => {
+      canvas.style.touchAction = this.activePointers.size >= 2 ? 'none' : 'pan-y';
+    };
+    const releasePointer = (event) => {
+      this.activePointers.delete(event.pointerId);
+      syncTouchAction();
+    };
+
+    canvas.addEventListener('pointerdown', (event) => {
+      this.activePointers.add(event.pointerId);
+      syncTouchAction();
+    });
+    canvas.addEventListener('pointerup', releasePointer);
+    canvas.addEventListener('pointercancel', releasePointer);
+    canvas.addEventListener('lostpointercapture', releasePointer);
+
+    // Keep one-finger / mouse-wheel page scroll; pinch still arrives as ctrl+wheel or two pointers.
+    canvas.addEventListener('wheel', (event) => {
+      if (!event.ctrlKey) event.stopImmediatePropagation();
+    }, { capture: true, passive: true });
+
+    canvas.addEventListener('gesturestart', (event) => event.preventDefault(), { passive: false });
+  }
+
+  frameCameraAtDistance(distance) {
+    if (!this.camera || !this.controls || !distance) return;
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    if (offset.lengthSq() < 1e-8) return;
+    offset.setLength(distance);
+    this.camera.position.copy(this.controls.target).add(offset);
+  }
+
   resize() {
     if (!this.renderer || !this.camera || !this.host) return;
     const rect = this.host.getBoundingClientRect();
@@ -350,6 +390,8 @@ class TundraHero3D {
     const prevSize = this.renderer.getSize(new THREE.Vector2());
     const prevAspect = this.camera.aspect;
     const prevFov = this.camera.fov;
+    const prevPos = this.camera.position.clone();
+    const prevTarget = this.controls ? this.controls.target.clone() : null;
     const wasAutoRotate = this.controls ? this.controls.autoRotate : false;
     let copy = null;
     try {
@@ -361,6 +403,7 @@ class TundraHero3D {
       this.renderer.setSize(w, h, false);
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
+      this.frameCameraAtDistance(this.defaultDistance);
       if (this.floor) this.floor.visible = false;
       if (this.controls) this.controls.update();
       this.renderer.render(this.scene, this.camera);
@@ -378,6 +421,8 @@ class TundraHero3D {
     } finally {
       if (this.floor) this.floor.visible = true;
       this.renderer.setPixelRatio(prevPixelRatio);
+      this.camera.position.copy(prevPos);
+      if (this.controls && prevTarget) this.controls.target.copy(prevTarget);
       if (this.host) {
         this.resize();
       } else {

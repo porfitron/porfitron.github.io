@@ -835,6 +835,12 @@
         due: "Maintenance",
         truck: "T3"
     };
+    const SHARE_LABELS = {
+        home: "Share truck",
+        history: "Share spend summary",
+        due: "Share maintenance",
+        truck: "Share truck photo"
+    };
     const PHOTOS = [
         ["/listings/terminator/t3-tundra_0655.jpeg", "Monochromatic black, front three-quarter"],
         ["/listings/terminator/t3-tundra_hawk-hill.jpeg", "T3 bedside badge above the Golden Gate"],
@@ -1366,12 +1372,15 @@
         return [...years.entries()].map(([year, list]) => `<h2 class="year">${esc(year)}<span>${list.length} ${list.length === 1 ? "visit" : "visits"} · ${esc(moneyShort(spend(list)))}</span></h2>
             <div class="stack">${list.map(activity).join("")}</div>`).join("");
     }
-    function categorySpend() {
+    function categorySpendRows() {
         const totals = new Map();
         state.records.forEach((record) => {
             totals.set(record.category, (totals.get(record.category) || 0) + (record.cost || 0));
         });
-        const rows = [...totals.entries()].filter(([, value]) => value > 0).sort((a, b) => b[1] - a[1]);
+        return [...totals.entries()].filter(([, value]) => value > 0).sort((a, b) => b[1] - a[1]);
+    }
+    function categorySpend() {
+        const rows = categorySpendRows();
         const max = rows.length ? rows[0][1] : 1;
         return `<div class="bars">${rows.map(([name, value]) => `<div class="bar-row"><span>${esc(name)}</span><strong>${esc(moneyShort(value))}</strong><div class="track"><span style="width:${Math.max(4, Math.round(value / max * 100))}%;background:${catInfo(name).color}"></span></div></div>`).join("")}</div>`;
     }
@@ -1499,6 +1508,7 @@
         const items = state.records.length ? buildSchedule(state.records, currentMiles()) : [];
         const todo = attention(items);
         title.innerHTML = TITLES[state.view];
+        if (shareBtn) shareBtn.setAttribute("aria-label", SHARE_LABELS[state.view] || "Share");
         odoText.textContent = state.records.length || state.odometer != null ? currentMiles().toLocaleString("en-US") + " mi" : "— mi";
         dueBadge.hidden = todo.length === 0;
         dueBadge.textContent = String(todo.length);
@@ -1569,11 +1579,11 @@
         return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     }
     let shareObjectUrl = "";
-    function showShareFallback(blob) {
+    function showShareFallback(blob, filename) {
         if (shareObjectUrl) URL.revokeObjectURL(shareObjectUrl);
         shareObjectUrl = URL.createObjectURL(blob);
         openPhoto(shareObjectUrl, isAppleTouch() ? "Press and hold the image to save or share." : "Share image");
-        if (!isAppleTouch()) downloadBlob(blob, "2003-toyota-tundra-t3.png");
+        if (!isAppleTouch()) downloadBlob(blob, filename || "2003-toyota-tundra-t3.png");
     }
     function drawCover(ctx, image, x, y, w, h) {
         const scale = Math.max(w / image.width, h / image.height);
@@ -1581,19 +1591,126 @@
         const dh = image.height * scale;
         ctx.drawImage(image, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
     }
-    function buildShareCard() {
-        const W = 1080;
-        const H = 1350;
+    function shareFont() {
+        return getComputedStyle(document.body).fontFamily;
+    }
+    function milesShareLabel() {
+        return (state.records.length || state.odometer != null) ? currentMiles().toLocaleString("en-US") : "—";
+    }
+    function whenImageReady(image) {
+        if (image.complete) return Promise.resolve(image);
+        return new Promise((resolve) => {
+            const done = () => resolve(image);
+            image.addEventListener("load", done, { once: true });
+            image.addEventListener("error", done, { once: true });
+        });
+    }
+    function makeShareCanvas(width, height) {
         const canvas = document.createElement("canvas");
-        canvas.width = W;
-        canvas.height = H;
-        const ctx = canvas.getContext("2d");
+        canvas.width = width;
+        canvas.height = height;
+        return canvas;
+    }
+    function fillShareStudio(ctx, W, H) {
         const bg = ctx.createRadialGradient(W * 0.5, H * 0.36, 40, W * 0.5, H * 0.38, W * 0.78);
         bg.addColorStop(0, "#181a20");
         bg.addColorStop(0.62, "#090a0d");
         bg.addColorStop(1, "#000000");
         ctx.fillStyle = bg;
         ctx.fillRect(0, 0, W, H);
+    }
+    function fillSharePanel(ctx, W, H) {
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(0, 0, W, H);
+        const glow = ctx.createRadialGradient(W * 0.5, 0, 20, W * 0.5, 80, W * 0.9);
+        glow.addColorStop(0, "rgba(235, 10, 30, 0.16)");
+        glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, W, H);
+    }
+    function drawShareCaption(ctx, W, H) {
+        const milesLabel = milesShareLabel();
+        ctx.fillStyle = "rgba(255,255,255,0.72)";
+        ctx.font = "700 28px " + shareFont();
+        if ("letterSpacing" in ctx) ctx.letterSpacing = "0.14em";
+        ctx.fillText("2003 TOYOTA TUNDRA T3", 72, H - 214);
+
+        if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+        ctx.fillStyle = "#F5F5F7";
+        ctx.font = "800 118px " + shareFont();
+        ctx.fillText(milesLabel, 72, H - 92);
+        const milesWidth = ctx.measureText(milesLabel).width;
+        ctx.fillStyle = "rgba(255,255,255,0.75)";
+        ctx.font = "700 42px " + shareFont();
+        ctx.fillText("mi", 72 + milesWidth + 18, H - 104);
+    }
+    function drawSharePhoto(ctx, W, H) {
+        if (sharePoster.complete && sharePoster.naturalWidth) {
+            try { drawCover(ctx, sharePoster, 0, 180, W, 720); } catch (err) {}
+        }
+        const shade = ctx.createLinearGradient(0, 860, 0, H);
+        shade.addColorStop(0, "rgba(0,0,0,0)");
+        shade.addColorStop(0.42, "rgba(0,0,0,0.7)");
+        shade.addColorStop(1, "#000000");
+        ctx.fillStyle = shade;
+        ctx.fillRect(0, 860, W, H - 860);
+        drawShareCaption(ctx, W, H);
+    }
+    function wrapShareText(ctx, text, maxWidth) {
+        const words = String(text || "").split(/\s+/).filter(Boolean);
+        const lines = [];
+        let line = "";
+        words.forEach((word) => {
+            const next = line ? line + " " + word : word;
+            if (!line || ctx.measureText(next).width <= maxWidth) line = next;
+            else {
+                lines.push(line);
+                line = word;
+            }
+        });
+        if (line) lines.push(line);
+        return lines;
+    }
+    function drawRoundRect(ctx, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(x, y, w, h, radius);
+        else {
+            ctx.moveTo(x + radius, y);
+            ctx.arcTo(x + w, y, x + w, y + h, radius);
+            ctx.arcTo(x + w, y + h, x, y + h, radius);
+            ctx.arcTo(x, y + h, x, y, radius);
+            ctx.arcTo(x, y, x + w, y, radius);
+            ctx.closePath();
+        }
+    }
+    function drawShareHeader(ctx, kicker, titleText) {
+        ctx.fillStyle = "#F5F5F7";
+        ctx.font = "800 42px " + shareFont();
+        ctx.fillText("Tundra", 72, 92);
+        const mark = ctx.measureText("Tundra").width;
+        ctx.fillStyle = "#EB0A1E";
+        ctx.fillText(".", 72 + mark, 92);
+        ctx.fillStyle = "rgba(255,255,255,0.55)";
+        ctx.font = "700 22px " + shareFont();
+        if ("letterSpacing" in ctx) ctx.letterSpacing = "0.16em";
+        ctx.fillText(kicker, 72, 138);
+        if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+        ctx.fillStyle = "#F5F5F7";
+        ctx.font = "800 56px " + shareFont();
+        ctx.fillText(titleText, 72, 206);
+    }
+    function drawShareFooter(ctx, W, H) {
+        ctx.fillStyle = "rgba(255,255,255,0.42)";
+        ctx.font = "600 22px " + shareFont();
+        ctx.fillText("2003 Toyota Tundra T3  ·  " + milesShareLabel() + " mi", 72, H - 56);
+    }
+    function buildShareCard() {
+        const W = 1080;
+        const H = 1350;
+        const canvas = makeShareCanvas(W, H);
+        const ctx = canvas.getContext("2d");
+        fillShareStudio(ctx, W, H);
 
         const hero = window.TundraHero3D;
         const viewAspect = hero && hero.camera ? hero.camera.aspect : (560 / 300);
@@ -1606,58 +1723,222 @@
         }
         if (truck) {
             ctx.drawImage(truck, 0, 292);
-        } else if (sharePoster.complete && sharePoster.naturalWidth) {
-            try { drawCover(ctx, sharePoster, 0, 180, W, 720); } catch (err) {}
+            const shade = ctx.createLinearGradient(0, 860, 0, H);
+            shade.addColorStop(0, "rgba(0,0,0,0)");
+            shade.addColorStop(0.42, "rgba(0,0,0,0.7)");
+            shade.addColorStop(1, "#000000");
+            ctx.fillStyle = shade;
+            ctx.fillRect(0, 860, W, H - 860);
+            drawShareCaption(ctx, W, H);
+        } else {
+            drawSharePhoto(ctx, W, H);
         }
-
-        const shade = ctx.createLinearGradient(0, 860, 0, H);
-        shade.addColorStop(0, "rgba(0,0,0,0)");
-        shade.addColorStop(0.42, "rgba(0,0,0,0.7)");
-        shade.addColorStop(1, "#000000");
-        ctx.fillStyle = shade;
-        ctx.fillRect(0, 860, W, H - 860);
-
-        const miles = currentMiles();
-        const milesLabel = (state.records.length || state.odometer != null) ? miles.toLocaleString("en-US") : "—";
-        ctx.fillStyle = "rgba(255,255,255,0.72)";
-        ctx.font = "700 28px " + getComputedStyle(document.body).fontFamily;
-        if ("letterSpacing" in ctx) ctx.letterSpacing = "0.14em";
-        ctx.fillText("2003 TOYOTA TUNDRA T3", 72, H - 214);
-
-        if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
-        ctx.fillStyle = "#F5F5F7";
-        ctx.font = "800 118px " + getComputedStyle(document.body).fontFamily;
-        ctx.fillText(milesLabel, 72, H - 92);
-        const milesWidth = ctx.measureText(milesLabel).width;
-        ctx.fillStyle = "rgba(255,255,255,0.75)";
-        ctx.font = "700 42px " + getComputedStyle(document.body).fontFamily;
-        ctx.fillText("mi", 72 + milesWidth + 18, H - 104);
         return canvas;
+    }
+    function buildTruckPhotoShareCard() {
+        const W = 1080;
+        const H = 1350;
+        const canvas = makeShareCanvas(W, H);
+        const ctx = canvas.getContext("2d");
+        fillShareStudio(ctx, W, H);
+        drawSharePhoto(ctx, W, H);
+        return canvas;
+    }
+    function buildHistoryShareCard() {
+        const W = 1080;
+        const rows = categorySpendRows();
+        const H = Math.max(1350, 430 + rows.length * 92 + 120);
+        const canvas = makeShareCanvas(W, H);
+        const ctx = canvas.getContext("2d");
+        fillSharePanel(ctx, W, H);
+        drawShareHeader(ctx, "SERVICE HISTORY", "Spend summary");
+
+        const total = spend(state.records);
+        ctx.fillStyle = "#F5F5F7";
+        ctx.font = "800 84px " + shareFont();
+        ctx.fillText(money(total), 72, 310);
+        ctx.fillStyle = "#8E8E93";
+        ctx.font = "600 26px " + shareFont();
+        ctx.fillText(state.records.length + (state.records.length === 1 ? " visit recorded" : " visits recorded"), 72, 356);
+
+        const max = rows.length ? rows[0][1] : 1;
+        let y = 430;
+        rows.forEach(([name, value]) => {
+            const cat = catInfo(name);
+            ctx.fillStyle = "#D1D1D6";
+            ctx.font = "600 28px " + shareFont();
+            ctx.fillText(name, 72, y);
+            ctx.fillStyle = "#F5F5F7";
+            ctx.font = "700 28px " + shareFont();
+            const amount = moneyShort(value);
+            ctx.fillText(amount, W - 72 - ctx.measureText(amount).width, y);
+            y += 22;
+            drawRoundRect(ctx, 72, y, W - 144, 16, 8);
+            ctx.fillStyle = "#2C2C2E";
+            ctx.fill();
+            const barW = Math.max(18, Math.round((W - 144) * (value / max)));
+            drawRoundRect(ctx, 72, y, barW, 16, 8);
+            ctx.fillStyle = cat.color;
+            ctx.fill();
+            y += 70;
+        });
+        if (!rows.length) {
+            ctx.fillStyle = "#8E8E93";
+            ctx.font = "600 28px " + shareFont();
+            ctx.fillText("No spend is recorded yet.", 72, 450);
+        }
+        drawShareFooter(ctx, W, H);
+        return canvas;
+    }
+    function dueShareTone(status) {
+        if (status === "overdue" || status === "open") return { fill: "rgba(255, 69, 58, 0.18)", color: "#FF6961", bar: "#EB0A1E" };
+        if (status === "soon") return { fill: "rgba(255, 214, 10, 0.15)", color: "#FFD60A", bar: "#FFD60A" };
+        if (status === "ok") return { fill: "rgba(48, 209, 88, 0.15)", color: "#30D158", bar: "#30D158" };
+        return { fill: "rgba(142, 142, 147, 0.2)", color: "#C7C7CC", bar: "#8E8E93" };
+    }
+    function measureDueCard(ctx, item, width) {
+        ctx.font = "600 24px " + shareFont();
+        const summaryLines = wrapShareText(ctx, item.summary, width - 56).slice(0, 3);
+        const meterH = item.progress != null ? 58 : 0;
+        return 34 + 40 + summaryLines.length * 32 + meterH + 28;
+    }
+    function buildDueShareCard() {
+        const W = 1080;
+        const items = state.records.length ? buildSchedule(state.records, currentMiles()) : [];
+        const todo = attention(items);
+        const done = items.filter((item) => item.status === "ok");
+        const over = items.filter((item) => item.status === "overdue" || item.status === "open").length;
+        const soon = items.filter((item) => item.status === "soon" || item.status === "check").length;
+        const probe = makeShareCanvas(W, 10).getContext("2d");
+        const cardW = W - 144;
+        const cardsH = todo.length
+            ? todo.reduce((sum, item) => sum + measureDueCard(probe, item, cardW) + 18, 0)
+            : 160;
+        const H = Math.max(1350, 430 + cardsH + 120);
+        const canvas = makeShareCanvas(W, H);
+        const ctx = canvas.getContext("2d");
+        fillSharePanel(ctx, W, H);
+        drawShareHeader(ctx, "MAINTENANCE", todo.length ? "Open and upcoming" : "Caught up");
+
+        const stats = [
+            [String(over), "Overdue / open", "#FF6961"],
+            [String(soon), "Soon / check", "#FFD60A"],
+            [String(done.length), "Handled", "#30D158"]
+        ];
+        stats.forEach(([value, label, color], i) => {
+            const x = 72 + i * 312;
+            drawRoundRect(ctx, x, 246, 292, 118, 22);
+            ctx.fillStyle = "#111113";
+            ctx.fill();
+            ctx.fillStyle = color;
+            ctx.font = "800 48px " + shareFont();
+            ctx.fillText(value, x + 24, 310);
+            ctx.fillStyle = "#8E8E93";
+            ctx.font = "600 22px " + shareFont();
+            ctx.fillText(label, x + 24, 342);
+        });
+
+        let y = 400;
+        if (!todo.length) {
+            drawRoundRect(ctx, 72, y, cardW, 148, 24);
+            ctx.fillStyle = "#111113";
+            ctx.fill();
+            ctx.fillStyle = "#F5F5F7";
+            ctx.font = "700 32px " + shareFont();
+            ctx.fillText("Nothing is due right now", 104, y + 62);
+            ctx.fillStyle = "#8E8E93";
+            ctx.font = "600 24px " + shareFont();
+            ctx.fillText("Dated items in this file are still ahead of the odometer.", 104, y + 106);
+        } else {
+            todo.forEach((item) => {
+                const tone = dueShareTone(item.status);
+                const cardH = measureDueCard(ctx, item, cardW);
+                drawRoundRect(ctx, 72, y, cardW, cardH, 24);
+                ctx.fillStyle = "#111113";
+                ctx.fill();
+                ctx.fillStyle = tone.bar;
+                ctx.fillRect(72, y + 18, 8, cardH - 36);
+
+                ctx.font = "800 18px " + shareFont();
+                const pill = String(item.label || item.status).toUpperCase();
+                const pillW = ctx.measureText(pill).width + 28;
+                drawRoundRect(ctx, 104, y + 24, pillW, 32, 16);
+                ctx.fillStyle = tone.fill;
+                ctx.fill();
+                ctx.fillStyle = tone.color;
+                ctx.fillText(pill, 118, y + 46);
+
+                ctx.fillStyle = "#F5F5F7";
+                ctx.font = "700 32px " + shareFont();
+                ctx.fillText(item.title, 104 + pillW + 16, y + 48);
+
+                ctx.fillStyle = "#D1D1D6";
+                ctx.font = "600 24px " + shareFont();
+                const lines = wrapShareText(ctx, item.summary, cardW - 56).slice(0, 3);
+                lines.forEach((line, i) => ctx.fillText(line, 104, y + 92 + i * 32));
+
+                if (item.progress != null) {
+                    const meterY = y + 92 + lines.length * 32 + 10;
+                    drawRoundRect(ctx, 104, meterY, cardW - 64, 10, 5);
+                    ctx.fillStyle = "#2C2C2E";
+                    ctx.fill();
+                    const pct = Math.min(1, Math.max(0, item.progress));
+                    drawRoundRect(ctx, 104, meterY, Math.max(10, Math.round((cardW - 64) * pct)), 10, 5);
+                    ctx.fillStyle = tone.bar;
+                    ctx.fill();
+                    ctx.fillStyle = "#8E8E93";
+                    ctx.font = "600 20px " + shareFont();
+                    ctx.fillText(item.meterFrom || "", 104, meterY + 36);
+                    const right = item.meterLabel || "";
+                    ctx.fillStyle = "#F5F5F7";
+                    ctx.font = "700 20px " + shareFont();
+                    ctx.fillText(right, 72 + cardW - 32 - ctx.measureText(right).width, meterY + 36);
+                }
+                y += cardH + 18;
+            });
+        }
+        drawShareFooter(ctx, W, H);
+        return canvas;
+    }
+    function shareSpec() {
+        if (state.view === "history") {
+            return { canvas: buildHistoryShareCard(), filename: "tundra-spend-summary.png" };
+        }
+        if (state.view === "due") {
+            return { canvas: buildDueShareCard(), filename: "tundra-maintenance.png" };
+        }
+        if (state.view === "truck") {
+            return { canvas: buildTruckPhotoShareCard(), filename: "2003-toyota-tundra-t3.png" };
+        }
+        return { canvas: buildShareCard(), filename: "2003-toyota-tundra-t3.png" };
     }
     function finishShare() {
         if (!shareBtn) return;
         shareBtn.disabled = false;
         shareBtn.removeAttribute("aria-busy");
     }
-    function shareTruck() {
+    async function shareTruck() {
         if (!shareBtn || shareBtn.disabled) return;
         shareBtn.disabled = true;
         shareBtn.setAttribute("aria-busy", "true");
         buzz();
-        const filename = "2003-toyota-tundra-t3.png";
         let blob = null;
         try {
-            blob = canvasToPngBlob(buildShareCard());
-            const file = new File([blob], filename, { type: "image/png" });
+            if (state.view === "truck" || (state.view === "home" && !(window.TundraHero3D && window.TundraHero3D.loaded))) {
+                await whenImageReady(sharePoster);
+            }
+            const spec = shareSpec();
+            blob = canvasToPngBlob(spec.canvas);
+            const file = new File([blob], spec.filename, { type: "image/png" });
             const payload = { files: [file] };
             if (navigator.share && (!navigator.canShare || navigator.canShare(payload))) {
                 Promise.resolve(navigator.share(payload)).catch((err) => {
                     if (err && err.name === "AbortError") return;
-                    showShareFallback(blob);
+                    showShareFallback(blob, spec.filename);
                 }).finally(finishShare);
                 return;
             }
-            showShareFallback(blob);
+            showShareFallback(blob, spec.filename);
         } catch (err) {
             if (blob) showShareFallback(blob);
             else toast("Couldn’t make the share image");
