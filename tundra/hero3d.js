@@ -8,26 +8,20 @@ import {
   loadTundraModel,
   dressTundraScene,
   applyTundraConfig,
-  resolveTundraConfig,
-  resolveTruckOptions,
+  normalizeTruckSetup,
 } from './tundra-kit.js';
 
 const PAINT_KEY = 'tundra.paint.v1';
 const OPTIONS_KEY = 'tundra.truck-options.v1';
 
-function readSavedConfigId() {
+function readSavedSetup() {
   try {
-    return resolveTundraConfig(localStorage.getItem(PAINT_KEY)).id;
+    return normalizeTruckSetup(
+      localStorage.getItem(PAINT_KEY),
+      JSON.parse(localStorage.getItem(OPTIONS_KEY) || 'null')
+    );
   } catch (err) {
-    return DEFAULT_CONFIG_ID;
-  }
-}
-
-function readSavedTruckOptions() {
-  try {
-    return resolveTruckOptions(JSON.parse(localStorage.getItem(OPTIONS_KEY) || 'null'));
-  } catch (err) {
-    return { ...DEFAULT_TRUCK_OPTIONS };
+    return normalizeTruckSetup(DEFAULT_CONFIG_ID, { ...DEFAULT_TRUCK_OPTIONS });
   }
 }
 
@@ -126,8 +120,9 @@ class TundraHero3D {
     this.reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     this.clock = new THREE.Clock();
     this.model = null;
-    this.configId = readSavedConfigId();
-    this.options = readSavedTruckOptions();
+    const savedSetup = readSavedSetup();
+    this.configId = savedSetup.paintId;
+    this.options = savedSetup.options;
 
     document.addEventListener('visibilitychange', () => this.syncLoop());
     if (this.reduceMotion.addEventListener) {
@@ -192,6 +187,7 @@ class TundraHero3D {
       controls.minDistance = Math.max(4.15, this.defaultDistance * 0.56);
       controls.maxDistance = this.defaultDistance * 1.16;
       canvas.style.touchAction = 'pan-y';
+      this.syncTouchAction();
 
       controls.addEventListener('start', () => {
         this.interacting = true;
@@ -350,6 +346,7 @@ class TundraHero3D {
     }
 
     this.resize();
+    this.syncTouchAction();
     this.renderOnce();
     this.syncLoop();
   }
@@ -364,18 +361,25 @@ class TundraHero3D {
     this.host = null;
   }
 
+  viewportLocked() {
+    return document.documentElement.classList.contains('hero-fs');
+  }
+
+  syncTouchAction() {
+    if (!this.canvas) return;
+    const locked = this.viewportLocked() || this.activePointers.size >= 2;
+    this.canvas.style.touchAction = locked ? 'none' : 'pan-y';
+  }
+
   bindCanvasGestures(canvas) {
-    const syncTouchAction = () => {
-      canvas.style.touchAction = this.activePointers.size >= 2 ? 'none' : 'pan-y';
-    };
     const releasePointer = (event) => {
       this.activePointers.delete(event.pointerId);
-      syncTouchAction();
+      this.syncTouchAction();
     };
 
     canvas.addEventListener('pointerdown', (event) => {
       this.activePointers.add(event.pointerId);
-      syncTouchAction();
+      this.syncTouchAction();
     });
     canvas.addEventListener('pointerup', releasePointer);
     canvas.addEventListener('pointercancel', releasePointer);
@@ -383,7 +387,7 @@ class TundraHero3D {
 
     // Keep one-finger / mouse-wheel page scroll; pinch still arrives as ctrl+wheel or two pointers.
     canvas.addEventListener('wheel', (event) => {
-      if (!event.ctrlKey) event.stopImmediatePropagation();
+      if (!event.ctrlKey && !this.viewportLocked()) event.stopImmediatePropagation();
     }, { capture: true, passive: true });
 
     canvas.addEventListener('gesturestart', (event) => event.preventDefault(), { passive: false });
@@ -402,16 +406,25 @@ class TundraHero3D {
     const rect = this.host.getBoundingClientRect();
     const w = Math.max(1, Math.round(rect.width));
     const h = Math.max(1, Math.round(rect.height));
-    this.camera.aspect = w / h;
+    const aspect = w / h;
+    this.camera.aspect = aspect;
     // Slight FOV pull-back on very narrow mobile screens so full bumper-to-bed fits comfortably
-    this.camera.fov = w < 400 ? 37 : w < 480 ? 34 : 31;
+    let fov = w < 400 ? 37 : w < 480 ? 34 : 31;
+    if (aspect < 1.5) {
+      // Tall viewports, including fullscreen, otherwise crop the truck in side profile.
+      const targetHFov = 54 * Math.PI / 180;
+      const neededV = 2 * Math.atan(Math.tan(targetHFov / 2) / aspect) * 180 / Math.PI;
+      fov = Math.max(fov, Math.min(58, neededV));
+    }
+    this.camera.fov = fov;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
   }
 
   applyConfig(configId, options) {
-    this.configId = resolveTundraConfig(configId).id;
-    if (options) this.options = resolveTruckOptions(options);
+    const setup = normalizeTruckSetup(configId, options || this.options);
+    this.configId = setup.paintId;
+    this.options = setup.options;
     if (this.scene) applyTundraConfig(this.scene, this.configId, this.options);
     this.renderOnce();
     return this.configId;

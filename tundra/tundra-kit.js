@@ -13,49 +13,112 @@ const INTERIOR_GREY = new THREE.Color(0x2b2d31);
 const TITANIUM = new THREE.Color(0x8d9298);
 const CHROME = new THREE.Color(0xc5c9ce);
 const INTERIOR_TRIM = /interior_(second|third|fourth|fifth|sixth|ninth)/;
-const DEFAULT_CONFIG_ID = 'terminator';
+const DEFAULT_CONFIG_ID = 'black';
 const TUNDRA_CONFIGS = {
   black: { id: 'black', label: 'Black', swatch: '#1A1B1F', color: 0x0b0c10 },
   white: { id: 'white', label: 'White', swatch: '#E8E4D9', color: 0xe8e4d9 },
-  red: { id: 'red', label: 'Red', swatch: '#C41E3A', color: 0xb41d2a },
+  sand: { id: 'sand', label: 'Sand', swatch: '#C9B48A', color: 0xb8a478 },
   jade: { id: 'jade', label: 'Jade/Green', swatch: '#2A5A48', color: 0x1f4a3c },
   salsa: { id: 'salsa', label: 'Salsa/Red', swatch: '#8E2430', color: 0x7a1f2b },
   grey: { id: 'grey', label: 'Grey', swatch: '#8A8D91', color: 0x6d7074 },
-  terminator: { id: 'terminator', label: 'Terminator', swatch: '#0B0C10', color: 0x0b0c10, skull: true, t3: true },
-  'terminator-jade': { id: 'terminator-jade', label: 'Terminator', swatch: '#2A5A48', color: 0x1f4a3c, skull: true, t3: true },
+  blue: { id: 'blue', label: 'Blue', swatch: '#3D6A94', color: 0x345a80 },
+  metallic: { id: 'metallic', label: 'Metallic', swatch: '#C8CCD0', color: 0xb4b8bc, metallic: true },
+};
+const LEGACY_PAINT_IDS = { red: 'sand', terminator: 'black', 'terminator-jade': 'jade' };
+const TERMINATOR_PAINTS = new Set(['black', 'jade']);
+const BED_CHOICES = new Set(['open', 'tonneau', 'bedCap']);
+
+const DEFAULT_TRUCK_OPTIONS = {
+  bed: 'tonneau',
+  tonneau: true,
+  bedCap: false,
+  trd: false,
+  trdColor: 'black',
+  v8: false,
+  terminator: true,
+};
+const TRD_DECAL_COLORS = {
+  black: { fill: [8, 8, 10], ink: [255, 255, 255] },
+  red: { fill: [196, 22, 32], ink: [255, 255, 255] },
+  white: { fill: [244, 245, 247], ink: [12, 12, 14] },
 };
 
-const DEFAULT_TRUCK_OPTIONS = { tonneau: true, trd: false, bedCap: false };
-
-function resolveTundraConfig(configId) {
-  return TUNDRA_CONFIGS[configId] || TUNDRA_CONFIGS[DEFAULT_CONFIG_ID];
+function resolvePaintId(configId) {
+  if (LEGACY_PAINT_IDS[configId]) return LEGACY_PAINT_IDS[configId];
+  return TUNDRA_CONFIGS[configId] ? configId : DEFAULT_CONFIG_ID;
 }
 
-function resolveTruckOptions(options) {
+function resolveTundraConfig(configId) {
+  return TUNDRA_CONFIGS[resolvePaintId(configId)] || TUNDRA_CONFIGS[DEFAULT_CONFIG_ID];
+}
+
+function terminatorAllowed(paintId) {
+  return TERMINATOR_PAINTS.has(resolvePaintId(paintId));
+}
+
+function resolveBedChoice(options) {
+  if (options && BED_CHOICES.has(options.bed)) return options.bed;
+  if (options && options.bedCap === true) return 'bedCap';
+  if (options && options.tonneau === false) return 'open';
+  return DEFAULT_TRUCK_OPTIONS.bed;
+}
+
+function resolveTruckOptions(options, paintId) {
+  const src = options && typeof options === 'object' ? options : null;
+  const rawPaint = paintId || null;
+  const migratedTerminator = rawPaint === 'terminator' || rawPaint === 'terminator-jade';
+  const firstVisit = !rawPaint && !src;
+  let terminator;
+  if (src && typeof src.terminator === 'boolean') terminator = src.terminator;
+  else if (migratedTerminator || firstVisit) terminator = true;
+  else terminator = false;
+  if (terminator && !terminatorAllowed(rawPaint || DEFAULT_CONFIG_ID)) terminator = false;
+
+  let trd = src && typeof src.trd === 'boolean' ? src.trd : DEFAULT_TRUCK_OPTIONS.trd;
+  let v8;
+  if (src && typeof src.v8 === 'boolean') v8 = src.v8;
+  else v8 = terminator ? false : true;
+  if (terminator) {
+    trd = false;
+    v8 = false;
+  }
+
+  const bed = resolveBedChoice(src);
   return {
-    tonneau: options && typeof options.tonneau === 'boolean' ? options.tonneau : DEFAULT_TRUCK_OPTIONS.tonneau,
-    trd: options && typeof options.trd === 'boolean' ? options.trd : DEFAULT_TRUCK_OPTIONS.trd,
-    bedCap: options && typeof options.bedCap === 'boolean' ? options.bedCap : DEFAULT_TRUCK_OPTIONS.bedCap,
+    bed,
+    tonneau: bed === 'tonneau',
+    bedCap: bed === 'bedCap',
+    trd,
+    trdColor: src && TRD_DECAL_COLORS[src.trdColor] ? src.trdColor : DEFAULT_TRUCK_OPTIONS.trdColor,
+    v8,
+    terminator,
   };
 }
 
-function applyPaintFinish(mat, color = PAINT_BLACK) {
+function normalizeTruckSetup(paintId, options) {
+  return {
+    paintId: resolvePaintId(paintId),
+    options: resolveTruckOptions(options, paintId),
+  };
+}
+
+function applyPaintFinish(mat, color = PAINT_BLACK, metallic = false) {
   mat.color.copy(color);
-  mat.metalness = 0.22;
-  mat.roughness = 0.18;
+  mat.metalness = metallic ? 0.62 : 0.22;
+  mat.roughness = metallic ? 0.2 : 0.18;
   mat.transparent = false;
   mat.opacity = 1;
   mat.depthWrite = true;
   if ('transmission' in mat) mat.transmission = 0;
   if ('clearcoat' in mat) {
     mat.clearcoat = 1;
-    mat.clearcoatRoughness = 0.08;
+    mat.clearcoatRoughness = metallic ? 0.06 : 0.08;
   }
 }
 
-function applyRoofPaintFinish(mat, color = PAINT_BLACK) {
-  applyPaintFinish(mat, color);
-  mat.metalness = 0.12;
+function applyRoofPaintFinish(mat, color = PAINT_BLACK, metallic = false) {
+  applyPaintFinish(mat, color, metallic);
+  mat.metalness = metallic ? 0.28 : 0.12;
   mat.roughness = 0.88;
   mat.envMapIntensity = 0.14;
   if ('clearcoat' in mat) {
@@ -218,36 +281,80 @@ function createBedDecal(side, texture) {
   });
 }
 
-function createTrdDecalTexture() {
+const TRD_BEDSIDE_DECAL_PLACEMENT = {
+  height: 0.0896,
+  y: 1.068,
+  z: -1.952,
+};
+
+function resolveTrdDecalColor(colorId) {
+  return TRD_DECAL_COLORS[colorId] ? colorId : DEFAULT_TRUCK_OPTIONS.trdColor;
+}
+
+function createTrdDecalTexture(image, colorId) {
+  const palette = TRD_DECAL_COLORS[resolveTrdDecalColor(colorId)];
   const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 220;
+  canvas.width = image.width;
+  canvas.height = image.height;
   const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = '#d71920';
-  ctx.font = '900 148px Arial Black, Arial, sans-serif';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('TRD', 18, 112);
-  ctx.fillStyle = '#f4f5f7';
-  ctx.font = '800 78px Arial, sans-serif';
-  ctx.fillText('OFF ROAD', 292, 118);
-  ctx.fillStyle = '#d71920';
-  ctx.fillRect(292, 168, 690, 10);
+  ctx.drawImage(image, 0, 0);
+  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const data = pixels.data;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] === 0) continue;
+    const t = (data[i] + data[i + 1] + data[i + 2]) / 765;
+    data[i] = Math.round(palette.fill[0] + (palette.ink[0] - palette.fill[0]) * t);
+    data[i + 1] = Math.round(palette.fill[1] + (palette.ink[1] - palette.fill[1]) * t);
+    data[i + 2] = Math.round(palette.fill[2] + (palette.ink[2] - palette.fill[2]) * t);
+  }
+  ctx.putImageData(pixels, 0, 0);
   const texture = new THREE.CanvasTexture(canvas);
   texture.needsUpdate = true;
   return prepareDecalTexture(texture);
 }
 
-function addTrdBedDecals(scene) {
-  const texture = createTrdDecalTexture();
-  [1, -1].forEach((side) => {
-    const mesh = createBedsideDecal(side, texture, {
-      name: 'TRD_Bed_Decal',
-      ...BEDSIDE_DECAL_PLACEMENT,
-    });
-    mesh.visible = false;
-    scene.add(mesh);
+function applyTrdDecalColor(scene, colorId) {
+  const next = resolveTrdDecalColor(colorId);
+  const image = scene.userData.trdDecalImage;
+  if (!image || scene.userData.trdDecalColor === next) return;
+  const texture = createTrdDecalTexture(image, next);
+  const previous = scene.userData.trdDecalTexture;
+  scene.traverse((obj) => {
+    if (obj.name === 'TRD_Bed_Decal' && obj.material) {
+      obj.material.map = texture;
+      obj.material.needsUpdate = true;
+    }
   });
+  if (previous) previous.dispose();
+  scene.userData.trdDecalTexture = texture;
+  scene.userData.trdDecalColor = next;
+}
+
+function addTrdBedDecals(scene, assetBase = '.', onReady) {
+  new THREE.TextureLoader().load(
+    resolveAsset(assetBase, 'trd-off-road-decal.png'),
+    (source) => {
+      const image = source.image;
+      const texture = createTrdDecalTexture(image, DEFAULT_TRUCK_OPTIONS.trdColor);
+      scene.userData.trdDecalImage = image;
+      scene.userData.trdDecalTexture = texture;
+      scene.userData.trdDecalColor = DEFAULT_TRUCK_OPTIONS.trdColor;
+      [1, -1].forEach((side) => {
+        const mesh = createBedsideDecal(side, texture, {
+          name: 'TRD_Bed_Decal',
+          ...TRD_BEDSIDE_DECAL_PLACEMENT,
+        });
+        mesh.visible = false;
+        scene.add(mesh);
+      });
+      source.dispose();
+      if (onReady) onReady();
+    },
+    undefined,
+    () => {
+      if (onReady) onReady();
+    }
+  );
 }
 
 function prepareDecalTexture(texture) {
@@ -257,8 +364,7 @@ function prepareDecalTexture(texture) {
   return texture;
 }
 
-function createGrilleBadge(texture) {
-  const width = 0.172;
+function createGrilleDecal(texture, { name, width, x, y, z }) {
   const height = width * (texture.image.height / texture.image.width);
   const geometry = new THREE.PlaneGeometry(width, height);
   const material = new THREE.MeshBasicMaterial({
@@ -271,10 +377,41 @@ function createGrilleBadge(texture) {
     side: THREE.FrontSide,
   });
   const mesh = new THREE.Mesh(geometry, material);
-  // Right side of the grille as viewed from the front, inset from the outer frame.
-  mesh.position.set(0.286, 0.978, 2.490);
-  mesh.name = 'T3_Grille_Badge';
+  mesh.position.set(x, y, z);
+  mesh.name = name;
   return mesh;
+}
+
+function createGrilleBadge(texture) {
+  // Right side of the grille as viewed from the front, inset from the outer frame.
+  return createGrilleDecal(texture, {
+    name: 'T3_Grille_Badge',
+    width: 0.172,
+    x: 0.286,
+    y: 0.978,
+    z: 2.490,
+  });
+}
+
+function createToyotaEmblem(texture) {
+  return createGrilleDecal(texture, {
+    name: 'Toyota_Grille_Emblem',
+    width: 0.198,
+    x: 0.0,
+    y: 0.978,
+    z: 2.512,
+  });
+}
+
+function createV8Badge(texture) {
+  // Passenger-side grille bar, matching the factory V8 emblem location.
+  return createGrilleDecal(texture, {
+    name: 'V8_Grille_Badge',
+    width: 0.064,
+    x: 0.342,
+    y: 0.990,
+    z: 2.512,
+  });
 }
 
 function tonneauQuarter(t) {
@@ -933,6 +1070,30 @@ function addGrilleBadge(scene, assetBase = '.', onReady) {
   );
 }
 
+function addFactoryGrilleBadges(scene, assetBase = '.', onReady) {
+  const loader = new THREE.TextureLoader();
+  let pending = 2;
+  const done = () => {
+    pending -= 1;
+    if (pending <= 0 && onReady) onReady();
+  };
+  const loadDecal = (file, createMesh) => {
+    loader.load(
+      resolveAsset(assetBase, file),
+      (texture) => {
+        const mesh = createMesh(prepareDecalTexture(texture));
+        mesh.visible = false;
+        scene.add(mesh);
+        done();
+      },
+      undefined,
+      done
+    );
+  };
+  loadDecal('toyota-grille-emblem.png', createToyotaEmblem);
+  loadDecal('v8-grille-badge.png', createV8Badge);
+}
+
 function loadTundraModel({ assetBase = '.', dracoPath = './vendor/draco/' } = {}) {
   return new Promise((resolve, reject) => {
     const dracoLoader = new DRACOLoader();
@@ -953,16 +1114,27 @@ function loadTundraModel({ assetBase = '.', dracoPath = './vendor/draco/' } = {}
 }
 
 function applyTundraConfig(scene, configId = DEFAULT_CONFIG_ID, options) {
-  const config = resolveTundraConfig(configId);
-  const opts = resolveTruckOptions(options);
+  const setup = normalizeTruckSetup(configId, options);
+  const config = resolveTundraConfig(setup.paintId);
+  const opts = setup.options;
   const color = new THREE.Color(config.color);
-  const showT3 = Boolean(config.t3);
-  const showTonneau = opts.tonneau && !opts.bedCap;
-  const showExhaust = Boolean(config.t3) || opts.trd;
+  const metallic = Boolean(config.metallic);
+  const showT3 = Boolean(opts.terminator);
+  const showTonneau = opts.bed === 'tonneau';
+  const showExhaust = showT3 || opts.trd;
   const showTrdDecals = opts.trd && !showT3;
+  applyTrdDecalColor(scene, opts.trdColor);
   scene.traverse((obj) => {
     if (obj.name === 'T3_Bed_Decal' || obj.name === 'T3_Grille_Badge') {
       obj.visible = showT3;
+      return;
+    }
+    if (obj.name === 'Toyota_Grille_Emblem') {
+      obj.visible = !showT3;
+      return;
+    }
+    if (obj.name === 'V8_Grille_Badge') {
+      obj.visible = !showT3 && opts.v8;
       return;
     }
     if (obj.name === 'TRD_Bed_Decal') {
@@ -974,18 +1146,18 @@ function applyTundraConfig(scene, configId = DEFAULT_CONFIG_ID, options) {
       return;
     }
     if (obj.name === 'Camper_Shell') {
-      obj.visible = opts.bedCap;
+      obj.visible = opts.bed === 'bedCap';
     }
     if (obj.name === 'Tonneau_Cover') {
       obj.visible = showTonneau;
       if (obj.material) {
-        applyPaintFinish(obj.material, color);
+        applyPaintFinish(obj.material, color, metallic);
         obj.material.needsUpdate = true;
       }
       return;
     }
     if (obj.name === 'Camper_Shell_Body' && obj.material) {
-      applyPaintFinish(obj.material, color);
+      applyPaintFinish(obj.material, color, metallic);
       obj.material.envMapIntensity = 1;
       obj.material.needsUpdate = true;
       return;
@@ -996,10 +1168,10 @@ function applyTundraConfig(scene, configId = DEFAULT_CONFIG_ID, options) {
       if (!mat) continue;
       const name = (mat.name || '').toLowerCase();
       if (isBodyPaintName(name)) {
-        applyPaintFinish(mat, color);
+        applyPaintFinish(mat, color, metallic);
         mat.needsUpdate = true;
       } else if (name.includes('roof_glass')) {
-        applyRoofPaintFinish(mat, color);
+        applyRoofPaintFinish(mat, color, metallic);
         mat.needsUpdate = true;
       }
     }
@@ -1011,15 +1183,16 @@ function dressTundraScene(scene, assetBase = '.') {
   addTrdExhaustTips(scene);
   addTonneauCover(scene);
   addCamperShell(scene);
-  addTrdBedDecals(scene);
   return new Promise((resolve) => {
-    let pending = 2;
+    let pending = 4;
     const done = () => {
       pending -= 1;
       if (pending <= 0) resolve();
     };
+    addTrdBedDecals(scene, assetBase, done);
     addBedDecals(scene, assetBase, done);
     addGrilleBadge(scene, assetBase, done);
+    addFactoryGrilleBadges(scene, assetBase, done);
   });
 }
 
@@ -1029,14 +1202,18 @@ export {
   DEFAULT_CONFIG_ID,
   DEFAULT_TRUCK_OPTIONS,
   TUNDRA_CONFIGS,
+  resolvePaintId,
   resolveTundraConfig,
   resolveTruckOptions,
+  terminatorAllowed,
+  normalizeTruckSetup,
   buildStudioEnvironment,
   prepareTundraModel,
   addTrdExhaustTips,
   addTonneauCover,
   addBedDecals,
   addGrilleBadge,
+  addFactoryGrilleBadges,
   loadTundraModel,
   dressTundraScene,
   applyTundraConfig,

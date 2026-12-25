@@ -164,23 +164,36 @@
             font-size: 24px;
             box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
         }
-        .paint-swatch[data-paint="white"] i { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.28); }
-        .paint-swatch[data-paint="black"] i,
-        .paint-swatch[data-paint="terminator"] i { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.38); }
+        .paint-swatch[data-paint="white"] i,
+        .paint-swatch[data-paint="sand"] i,
+        .paint-swatch[data-paint="metallic"] i { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.28); }
+        .paint-swatch[data-paint="black"] i { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.38); }
         .paint-swatch[aria-pressed="true"] i,
         .paint-swatch[data-paint="white"][aria-pressed="true"] i,
-        .paint-swatch[data-paint="black"][aria-pressed="true"] i,
-        .paint-swatch[data-paint="terminator"][aria-pressed="true"] i {
+        .paint-swatch[data-paint="sand"][aria-pressed="true"] i,
+        .paint-swatch[data-paint="metallic"][aria-pressed="true"] i,
+        .paint-swatch[data-paint="black"][aria-pressed="true"] i {
             box-shadow: 0 0 0 3px var(--elev), 0 0 0 5px var(--ink);
         }
-        .truck-options { margin-top: 18px; }
+        .truck-options {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            margin-top: 8px;
+        }
+        .group.truck-options > * + * {
+            border-top: 0;
+            border-left: 0.5px solid rgba(255, 255, 255, 0.1);
+        }
         .truck-option {
             display: flex;
+            flex-direction: column;
             align-items: center;
-            gap: 12px;
-            min-height: 48px;
-            padding: 10px 14px;
+            justify-content: center;
+            gap: 8px;
+            min-height: 64px;
+            padding: 12px 6px;
             cursor: pointer;
+            text-align: center;
         }
         .truck-option input {
             flex: none;
@@ -189,14 +202,43 @@
             margin: 0;
             accent-color: var(--red);
         }
-        .truck-option span { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; }
-        .truck-option em {
-            display: block;
-            margin-top: 2px;
-            font-style: normal;
-            font-weight: 500;
-            font-size: 12px;
-            color: var(--muted);
+        .truck-option:has(input:disabled) {
+            opacity: 0.45;
+            cursor: default;
+        }
+        .truck-option span { font-size: 13px; font-weight: 600; line-height: 1.2; }
+        .trd-colors {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin-top: 10px;
+            padding: 4px 0 0;
+        }
+        .trd-colors[hidden] { display: none; }
+        .trd-color {
+            border: 0;
+            background: none;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            color: var(--ink);
+            font-size: 11px;
+            font-weight: 600;
+        }
+        .trd-color i {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+        }
+        .trd-color[data-trd-color="white"] i { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.28); }
+        .trd-color[data-trd-color="black"] i { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.38); }
+        .trd-color[aria-pressed="true"] i,
+        .trd-color[data-trd-color="white"][aria-pressed="true"] i,
+        .trd-color[data-trd-color="black"][aria-pressed="true"] i {
+            box-shadow: 0 0 0 3px var(--elev2), 0 0 0 5px var(--ink);
         }
 
         /* Tab bar */
@@ -358,6 +400,64 @@
         .hero-odo span { font-size: 18px; font-weight: 700; color: rgba(255, 255, 255, 0.75); }
         .hero-odo svg { width: 16px; height: 16px; color: rgba(255,255,255,0.55); align-self: center; }
         .hero-sub { margin: 6px 0 0; font-size: 13px; color: rgba(255, 255, 255, 0.65); }
+        .hero-fs-btn {
+            position: absolute;
+            right: 12px;
+            bottom: 12px;
+            z-index: 4;
+            width: 38px;
+            height: 38px;
+            border: 0.5px solid rgba(255, 255, 255, 0.14);
+            padding: 0;
+            border-radius: 50%;
+            background: rgba(0, 0, 0, 0.52);
+            color: rgba(255, 255, 255, 0.9);
+            display: none;
+            place-items: center;
+        }
+        .hero.has-3d .hero-fs-btn { display: grid; }
+        .hero-fs-btn svg { width: 18px; height: 18px; }
+        .hero-fs-btn .hero-fs-exit { display: none; }
+        .hero-fs-bar {
+            display: none;
+            position: absolute;
+            top: calc(12px + env(safe-area-inset-top));
+            right: calc(12px + env(safe-area-inset-right));
+            z-index: 4;
+            align-items: center;
+            gap: 8px;
+        }
+        html.hero-fs,
+        html.hero-fs body {
+            overflow: hidden;
+            height: 100%;
+            overscroll-behavior: none;
+        }
+        html.hero-fs .appbar,
+        html.hero-fs .tabbar { display: none; }
+        html.hero-fs .hero {
+            position: fixed;
+            inset: 0;
+            z-index: 40;
+            width: 100%;
+            height: 100%;
+            height: 100dvh;
+            max-width: none;
+        }
+        html.hero-fs .hero-copy,
+        html.hero-fs .hero-shade { display: none; }
+        html.hero-fs .hero-fs-bar { display: flex; }
+        html.hero-fs .hero-hint {
+            top: calc(12px + env(safe-area-inset-top));
+            right: auto;
+            left: calc(12px + env(safe-area-inset-left));
+        }
+        html.hero-fs .hero-fs-btn {
+            right: calc(12px + env(safe-area-inset-right));
+            bottom: calc(12px + env(safe-area-inset-bottom));
+        }
+        html.hero-fs .hero-fs-btn .hero-fs-enter { display: none; }
+        html.hero-fs .hero-fs-btn .hero-fs-exit { display: block; }
 
         .statrow {
             display: grid;
@@ -845,10 +945,10 @@
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 16a8 8 0 1 1 15 0M12 13l4-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
                         <span id="odoText">— mi</span>
                     </button>
-                    <button class="share-btn" id="configBtn" type="button" aria-label="Configure truck color">
+                    <button class="share-btn js-config" id="configBtn" type="button" aria-label="Configure truck color">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.4A3.6 3.6 0 1 0 12 15.6 3.6 3.6 0 0 0 12 8.4z" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M19.4 13.1a7.6 7.6 0 0 0 .06-2.2l1.86-1.45-1.76-3.05-2.24.72a7.7 7.7 0 0 0-1.9-1.1L15.1 3.7h-6.2l-.32 2.32a7.7 7.7 0 0 0-1.9 1.1l-2.24-.72-1.76 3.05 1.86 1.45a7.6 7.6 0 0 0 .06 2.2L2.74 14.55l1.76 3.05 2.24-.72c.58.46 1.22.83 1.9 1.1l.32 2.32h6.2l.32-2.32c.68-.27 1.32-.64 1.9-1.1l2.24.72 1.76-3.05z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
                     </button>
-                    <button class="share-btn" id="shareBtn" type="button" aria-label="Share truck">
+                    <button class="share-btn js-share" id="shareBtn" type="button" aria-label="Share truck">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2v11.2M8.2 6.8 12 3l3.8 3.8" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 10.2H6.2A2.2 2.2 0 0 0 4 12.4V19a2.2 2.2 0 0 0 2.2 2.2h11.6A2.2 2.2 0 0 0 20 19v-6.6a2.2 2.2 0 0 0-2.2-2.2H17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
                     </button>
                 </div>
@@ -899,20 +999,30 @@
     const ODO_KEY = "tundra.odometer.v1";
     const PAINT_KEY = "tundra.paint.v1";
     const OPTIONS_KEY = "tundra.truck-options.v1";
-    const TRUCK_OPTIONS = [
-        { id: "tonneau", label: "Tonneau", checked: true },
-        { id: "trd", label: "TRD", checked: false },
-        { id: "bedCap", label: "Bed Cap", checked: false, hint: "Color-matched camper shell" }
+    const BED_OPTIONS = [
+        { id: "open", label: "Open" },
+        { id: "tonneau", label: "Tonneau" },
+        { id: "bedCap", label: "Bed Cap" }
+    ];
+    const TRIM_OPTIONS = [
+        { id: "v8", label: "V8" },
+        { id: "trd", label: "TRD" },
+        { id: "terminator", label: "Terminator" }
+    ];
+    const TRD_COLORS = [
+        { id: "black", label: "Black", swatch: "#111214" },
+        { id: "red", label: "Red", swatch: "#C41620" },
+        { id: "white", label: "White", swatch: "#F4F5F7" }
     ];
     const PAINTS = [
         { id: "black", label: "Black", swatch: "#1A1B1F" },
         { id: "white", label: "White", swatch: "#E8E4D9" },
-        { id: "red", label: "Red", swatch: "#C41E3A" },
+        { id: "sand", label: "Sand", swatch: "#C9B48A" },
         { id: "jade", label: "Jade/Green", swatch: "#2A5A48" },
         { id: "salsa", label: "Salsa/Red", swatch: "#8E2430" },
         { id: "grey", label: "Grey", swatch: "#8A8D91" },
-        { id: "terminator", label: "Terminator", swatch: "#0B0C10", skull: true },
-        { id: "terminator-jade", label: "Terminator", aria: "Terminator Jade/Green", swatch: "#2A5A48", skull: true }
+        { id: "blue", label: "Blue", swatch: "#3D6A94" },
+        { id: "metallic", label: "Metallic", swatch: "#C8CCD0" }
     ];
     const TITLES = {
         home: 'Tundra<span class="dot">.</span>',
@@ -1424,6 +1534,18 @@
                     </button>
                     <p class="hero-sub">${state.odometer != null ? "Odometer saved on this device" : "From the latest receipt, " + esc(formatDate(state.records[0] ? state.records[0].date : ""))}</p>
                 </div>
+                <div class="hero-fs-bar">
+                    <button class="share-btn js-config" type="button" aria-label="Configure truck color">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.4A3.6 3.6 0 1 0 12 15.6 3.6 3.6 0 0 0 12 8.4z" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M19.4 13.1a7.6 7.6 0 0 0 .06-2.2l1.86-1.45-1.76-3.05-2.24.72a7.7 7.7 0 0 0-1.9-1.1L15.1 3.7h-6.2l-.32 2.32a7.7 7.7 0 0 0-1.9 1.1l-2.24-.72-1.76 3.05 1.86 1.45a7.6 7.6 0 0 0 .06 2.2L2.74 14.55l1.76 3.05 2.24-.72c.58.46 1.22.83 1.9 1.1l.32 2.32h6.2l.32-2.32c.68-.27 1.32-.64 1.9-1.1l2.24.72 1.76-3.05z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+                    </button>
+                    <button class="share-btn js-share" type="button" aria-label="Share truck">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2v11.2M8.2 6.8 12 3l3.8 3.8" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 10.2H6.2A2.2 2.2 0 0 0 4 12.4V19a2.2 2.2 0 0 0 2.2 2.2h11.6A2.2 2.2 0 0 0 20 19v-6.6a2.2 2.2 0 0 0-2.2-2.2H17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
+                </div>
+                <button class="hero-fs-btn" id="heroFsBtn" type="button" aria-label="View truck full screen" aria-pressed="false">
+                    <svg class="hero-fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H5a1 1 0 0 0-1 1v3M16 4h3a1 1 0 0 1 1 1v3M8 20H5a1 1 0 0 1-1-1v-3M16 20h3a1 1 0 0 0 1-1v-3" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <svg class="hero-fs-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v3a2 2 0 0 1-2 2H4M15 4v3a2 2 0 0 0 2 2h3M9 20v-3a2 2 0 0 0-2-2H4M15 20v-3a2 2 0 0 1 2-2h3" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
             </section>
             <div class="pad stack">
                 <div class="statrow">
@@ -1589,14 +1711,54 @@
         </div>`;
     }
 
+    let heroFullscreen = false;
+    function syncHeroFullscreenUi() {
+        document.documentElement.classList.toggle("hero-fs", heroFullscreen);
+        document.body.classList.toggle("hero-fs", heroFullscreen);
+        document.querySelectorAll("#main .pad").forEach((block) => {
+            block.inert = heroFullscreen;
+        });
+        const button = document.getElementById("heroFsBtn");
+        if (button) {
+            button.setAttribute("aria-pressed", heroFullscreen ? "true" : "false");
+            button.setAttribute("aria-label", heroFullscreen ? "Exit full screen" : "View truck full screen");
+        }
+        document.querySelectorAll(".js-share").forEach((share) => {
+            share.setAttribute("aria-label", SHARE_LABELS[state.view] || "Share");
+        });
+        if (window.TundraHero3D) {
+            if (window.TundraHero3D.syncTouchAction) window.TundraHero3D.syncTouchAction();
+            if (window.TundraHero3D.resize) window.TundraHero3D.resize();
+            window.TundraHero3D.syncLoop();
+        }
+    }
+    function setHeroFullscreen(on) {
+        const next = !!on && state.view === "home" && !!document.querySelector("#main .hero");
+        if (heroFullscreen === next) {
+            syncHeroFullscreenUi();
+            return;
+        }
+        heroFullscreen = next;
+        if (heroFullscreen) buzz();
+        syncHeroFullscreenUi();
+        requestAnimationFrame(() => {
+            if (!window.TundraHero3D) return;
+            if (window.TundraHero3D.resize) window.TundraHero3D.resize();
+            if (window.TundraHero3D.syncTouchAction) window.TundraHero3D.syncTouchAction();
+        });
+    }
+
     function render(options) {
         const keep = options && options.keepScroll;
         const y = window.scrollY;
         const items = state.records.length ? buildSchedule(state.records, currentMiles()) : [];
         const todo = attention(items);
         title.innerHTML = TITLES[state.view];
-        if (shareBtn) shareBtn.setAttribute("aria-label", SHARE_LABELS[state.view] || "Share");
+        document.querySelectorAll(".js-share").forEach((button) => {
+            button.setAttribute("aria-label", SHARE_LABELS[state.view] || "Share");
+        });
         if (configBtn) configBtn.hidden = state.view !== "home";
+        if (state.view !== "home") setHeroFullscreen(false);
         odoText.textContent = state.records.length || state.odometer != null ? currentMiles().toLocaleString("en-US") + " mi" : "— mi";
         dueBadge.hidden = todo.length === 0;
         dueBadge.textContent = String(todo.length);
@@ -1606,10 +1768,12 @@
         });
         if (window.TundraHero3D) window.TundraHero3D.unmount();
         if (!state.ready) {
+            setHeroFullscreen(false);
             main.innerHTML = `<p class="loading">Loading service history…</p>`;
             return;
         }
         if (state.error && !state.records.length) {
+            setHeroFullscreen(false);
             main.innerHTML = `<div class="pad"><section class="card"><h3>Add the service history</h3><p>${esc(state.error)}</p><button class="btn full" type="button" id="importBtn">Import CSV</button></section></div>`;
             return;
         }
@@ -1618,6 +1782,7 @@
         if (state.view === "home" && window.TundraHero3D) {
             window.TundraHero3D.mount(main.querySelector(".hero"));
         }
+        syncHeroFullscreenUi();
         window.scrollTo(0, keep ? y : 0);
         onScroll();
     }
@@ -2000,15 +2165,22 @@
         }
         return { canvas: buildShareCard(), filename: "2003-toyota-tundra-t3.png" };
     }
+    function shareButtons() {
+        return [...document.querySelectorAll(".js-share")];
+    }
     function finishShare() {
-        if (!shareBtn) return;
-        shareBtn.disabled = false;
-        shareBtn.removeAttribute("aria-busy");
+        shareButtons().forEach((button) => {
+            button.disabled = false;
+            button.removeAttribute("aria-busy");
+        });
     }
     async function shareTruck() {
-        if (!shareBtn || shareBtn.disabled) return;
-        shareBtn.disabled = true;
-        shareBtn.setAttribute("aria-busy", "true");
+        const buttons = shareButtons();
+        if (!buttons.length || buttons.some((button) => button.disabled)) return;
+        buttons.forEach((button) => {
+            button.disabled = true;
+            button.setAttribute("aria-busy", "true");
+        });
         buzz();
         let blob = null;
         try {
@@ -2034,26 +2206,62 @@
         finishShare();
     }
 
-    function savedPaintId() {
-        const stored = localStorage.getItem(PAINT_KEY);
-        return PAINTS.some((paint) => paint.id === stored) ? stored : "terminator";
+    function terminatorAllowed(paintId) {
+        return paintId === "black" || paintId === "jade";
     }
-    function defaultTruckOptions() {
-        const options = {};
-        TRUCK_OPTIONS.forEach((option) => { options[option.id] = option.checked; });
-        return options;
+    function constrainTruckOptions(paintId, options) {
+        const next = { ...options };
+        if (!terminatorAllowed(paintId)) next.terminator = false;
+        if (next.terminator) {
+            next.trd = false;
+            next.v8 = false;
+        }
+        next.tonneau = next.bed === "tonneau";
+        next.bedCap = next.bed === "bedCap";
+        return next;
+    }
+    function savedSetup() {
+        const storedPaint = localStorage.getItem(PAINT_KEY);
+        let storedOptions = null;
+        try { storedOptions = JSON.parse(localStorage.getItem(OPTIONS_KEY) || "null"); } catch (err) {}
+        const paintId = storedPaint === "red" ? "sand"
+            : storedPaint === "terminator" ? "black"
+            : storedPaint === "terminator-jade" ? "jade"
+            : storedPaint;
+        const id = PAINTS.some((paint) => paint.id === paintId) ? paintId : "black";
+        const options = {
+            bed: "tonneau",
+            trd: false,
+            trdColor: "black",
+            v8: false,
+            terminator: true
+        };
+        if (storedOptions && typeof storedOptions === "object") {
+            if (storedOptions.bed === "open" || storedOptions.bed === "tonneau" || storedOptions.bed === "bedCap") {
+                options.bed = storedOptions.bed;
+            } else if (storedOptions.bedCap === true) options.bed = "bedCap";
+            else if (storedOptions.tonneau === false) options.bed = "open";
+            else if (storedOptions.tonneau === true) options.bed = "tonneau";
+            if (typeof storedOptions.trd === "boolean") options.trd = storedOptions.trd;
+            if (typeof storedOptions.v8 === "boolean") options.v8 = storedOptions.v8;
+            if (typeof storedOptions.terminator === "boolean") options.terminator = storedOptions.terminator;
+            else if (storedPaint === "terminator" || storedPaint === "terminator-jade") options.terminator = true;
+            else if (storedPaint) options.terminator = false;
+            if (TRD_COLORS.some((color) => color.id === storedOptions.trdColor)) options.trdColor = storedOptions.trdColor;
+        } else if (storedPaint === "terminator" || storedPaint === "terminator-jade") {
+            options.terminator = true;
+            options.v8 = false;
+        } else if (storedPaint) {
+            options.terminator = false;
+            options.v8 = true;
+        }
+        return { paintId: id, options: constrainTruckOptions(id, options) };
+    }
+    function savedPaintId() {
+        return savedSetup().paintId;
     }
     function savedTruckOptions() {
-        const options = defaultTruckOptions();
-        try {
-            const stored = JSON.parse(localStorage.getItem(OPTIONS_KEY) || "null");
-            if (stored && typeof stored === "object") {
-                TRUCK_OPTIONS.forEach((option) => {
-                    if (typeof stored[option.id] === "boolean") options[option.id] = stored[option.id];
-                });
-            }
-        } catch (err) {}
-        return options;
+        return savedSetup().options;
     }
     function applyPaint(id, options) {
         const opts = options || (paintSession ? paintSession.options : savedTruckOptions());
@@ -2096,46 +2304,104 @@
     }
 
     function paintGridHtml(selected) {
-        return `<div class="paint-grid" role="listbox" aria-label="Truck color">${PAINTS.map((paint) => `<button class="paint-swatch" type="button" role="option" data-paint="${esc(paint.id)}" aria-pressed="${paint.id === selected ? "true" : "false"}" aria-label="${esc(paint.aria || paint.label)}"><i style="background:${esc(paint.swatch)}">${paint.skull ? "💀" : ""}</i><span>${esc(paint.label)}</span></button>`).join("")}</div>`;
+        return `<div class="paint-grid" role="listbox" aria-label="Truck color">${PAINTS.map((paint) => `<button class="paint-swatch" type="button" role="option" data-paint="${esc(paint.id)}" aria-pressed="${paint.id === selected ? "true" : "false"}" aria-label="${esc(paint.aria || paint.label)}"><i style="background:${esc(paint.swatch)}"></i><span>${esc(paint.label)}</span></button>`).join("")}</div>`;
     }
-    function truckOptionsHtml(options) {
-        return `<p class="group-label">Options</p>
-                <div class="group truck-options">${TRUCK_OPTIONS.map((option) => `<label class="truck-option"><input type="checkbox" data-truck-option="${esc(option.id)}"${options[option.id] ? " checked" : ""}><span>${esc(option.label)}${option.hint ? `<em>${esc(option.hint)}</em>` : ""}</span></label>`).join("")}</div>`;
+    function trdColorsHtml(selected, visible) {
+        return `<div class="trd-colors" id="trdColors"${visible ? "" : " hidden"} role="listbox" aria-label="TRD decal color">${TRD_COLORS.map((color) => `<button class="trd-color" type="button" role="option" data-trd-color="${esc(color.id)}" aria-pressed="${color.id === selected ? "true" : "false"}" aria-label="${esc(color.label)} TRD decal"><i style="background:${esc(color.swatch)}"></i><span>${esc(color.label)}</span></button>`).join("")}</div>`;
+    }
+    function bedOptionsHtml(selected) {
+        return `<p class="group-label">Bed</p>
+                <div class="group truck-options" role="radiogroup" aria-label="Bed">${BED_OPTIONS.map((option) => `<label class="truck-option"><input type="radio" name="truck-bed" data-truck-bed="${esc(option.id)}"${option.id === selected ? " checked" : ""}><span>${esc(option.label)}</span></label>`).join("")}</div>`;
+    }
+    function trimOptionsHtml(paintId, options) {
+        const terminatorOk = terminatorAllowed(paintId);
+        return `<p class="group-label">Trim</p>
+                <div class="group truck-options">${TRIM_OPTIONS.map((option) => {
+                    const disabled = option.id === "terminator" && !terminatorOk;
+                    return `<label class="truck-option"><input type="checkbox" data-truck-option="${esc(option.id)}"${options[option.id] ? " checked" : ""}${disabled ? " disabled" : ""}><span>${esc(option.label)}</span></label>`;
+                }).join("")}</div>
+                ${trdColorsHtml(options.trdColor, options.trd && !options.terminator)}`;
+    }
+    function truckOptionsHtml(paintId, options) {
+        return `${bedOptionsHtml(options.bed)}${trimOptionsHtml(paintId, options)}`;
+    }
+    function syncTruckOptionsUi() {
+        if (!paintSession) return;
+        const options = paintSession.options;
+        sheet.querySelectorAll("[data-truck-bed]").forEach((input) => {
+            input.checked = input.dataset.truckBed === options.bed;
+        });
+        sheet.querySelectorAll("[data-truck-option]").forEach((input) => {
+            const id = input.dataset.truckOption;
+            input.checked = Boolean(options[id]);
+            if (id === "terminator") input.disabled = !terminatorAllowed(paintSession.draft);
+        });
+        const colors = sheet.querySelector("#trdColors");
+        if (colors) colors.hidden = !(options.trd && !options.terminator);
     }
     function openPaintConfig() {
-        const saved = savedPaintId();
-        const options = savedTruckOptions();
-        paintSession = { saved, draft: saved, optionsSaved: options, options: { ...options } };
+        const setup = savedSetup();
+        const saved = setup.paintId;
+        const options = setup.options;
+        paintSession = { saved, draft: saved, optionsSaved: { ...options }, options: { ...options } };
         sheet.dataset.keep3d = "1";
         sheet.classList.add("paint-sheet");
-        openSheet(`<p class="lead">Pick a factory color, or a skull for a Terminator 3 package in black or Jade/Green.</p>
+        openSheet(`<p class="lead">Pick a factory color, then set the bed and trim.</p>
                 ${paintGridHtml(saved)}
-                ${truckOptionsHtml(options)}
+                ${truckOptionsHtml(saved, options)}
                 <div class="actions">
                     <button class="btn full" type="button" id="savePaint">Save</button>
                 </div>`, { head: sheetHead("Truck color", `<button class="link strong" type="button" id="savePaintHead">Save</button>`) });
         if (window.TundraHero3D) window.TundraHero3D.syncLoop();
     }
-    function setTruckOption(id, checked) {
-        if (!paintSession || !TRUCK_OPTIONS.some((option) => option.id === id)) return;
-        paintSession.options[id] = Boolean(checked);
+    function setBed(id) {
+        if (!paintSession || !BED_OPTIONS.some((option) => option.id === id)) return;
+        paintSession.options.bed = id;
+        paintSession.options = constrainTruckOptions(paintSession.draft, paintSession.options);
         applyPaint(paintSession.draft, paintSession.options);
+        syncTruckOptionsUi();
+        buzz();
+    }
+    function setTruckOption(id, checked) {
+        if (!paintSession || !TRIM_OPTIONS.some((option) => option.id === id)) return;
+        if (id === "terminator" && checked && !terminatorAllowed(paintSession.draft)) return;
+        paintSession.options[id] = Boolean(checked);
+        if (id === "terminator" && checked) {
+            paintSession.options.trd = false;
+            paintSession.options.v8 = false;
+        }
+        if ((id === "trd" || id === "v8") && checked) paintSession.options.terminator = false;
+        paintSession.options = constrainTruckOptions(paintSession.draft, paintSession.options);
+        applyPaint(paintSession.draft, paintSession.options);
+        syncTruckOptionsUi();
+        buzz();
+    }
+    function chooseTrdColor(id) {
+        if (!paintSession || !TRD_COLORS.some((color) => color.id === id)) return;
+        paintSession.options.trdColor = id;
+        applyPaint(paintSession.draft, paintSession.options);
+        sheet.querySelectorAll("[data-trd-color]").forEach((button) => {
+            button.setAttribute("aria-pressed", button.dataset.trdColor === id ? "true" : "false");
+        });
         buzz();
     }
     function choosePaint(id) {
         if (!paintSession || !PAINTS.some((paint) => paint.id === id)) return;
         paintSession.draft = id;
-        applyPaint(id);
+        paintSession.options = constrainTruckOptions(id, paintSession.options);
+        applyPaint(id, paintSession.options);
         sheet.querySelectorAll("[data-paint]").forEach((button) => {
             button.setAttribute("aria-pressed", button.dataset.paint === id ? "true" : "false");
         });
+        syncTruckOptionsUi();
         buzz();
     }
     function savePaint() {
         if (!paintSession) return;
+        paintSession.options = constrainTruckOptions(paintSession.draft, paintSession.options);
         localStorage.setItem(PAINT_KEY, paintSession.draft);
         localStorage.setItem(OPTIONS_KEY, JSON.stringify(paintSession.options));
-        applyPaint(paintSession.draft);
+        applyPaint(paintSession.draft, paintSession.options);
         finishPaintSession(true);
         closeSheet();
         toast("Saved");
@@ -2282,10 +2548,13 @@
         const tab = t.closest(".tabbar button[data-view]");
         if (tab) { go(tab.dataset.view); return; }
         if (t.closest(".js-odo")) { openOdo(); return; }
-        if (t.closest("#configBtn")) { openPaintConfig(); return; }
-        if (t.closest("#shareBtn")) { shareTruck(); return; }
+        if (t.closest(".js-config")) { openPaintConfig(); return; }
+        if (t.closest(".js-share")) { shareTruck(); return; }
+        if (t.closest("#heroFsBtn")) { setHeroFullscreen(!heroFullscreen); return; }
         const paint = t.closest("[data-paint]");
         if (paint) { choosePaint(paint.dataset.paint); return; }
+        const trdColor = t.closest("[data-trd-color]");
+        if (trdColor) { chooseTrdColor(trdColor.dataset.trdColor); return; }
         if (t.closest("#savePaint") || t.closest("#savePaintHead")) { savePaint(); return; }
         const jump = t.closest("[data-view]");
         if (jump) { go(jump.dataset.view); return; }
@@ -2417,6 +2686,8 @@
         if (button) button.disabled = records.length === 0;
     });
     sheet.addEventListener("change", (event) => {
+        const bed = event.target.closest("[data-truck-bed]");
+        if (bed) { setBed(bed.dataset.truckBed); return; }
         const input = event.target.closest("[data-truck-option]");
         if (input) setTruckOption(input.dataset.truckOption, input.checked);
     });
@@ -2456,7 +2727,13 @@
     });
 
     document.addEventListener("keydown", (event) => {
-        if (event.key === "Escape") document.getElementById("viewer").hidden = true;
+        if (event.key !== "Escape") return;
+        const viewer = document.getElementById("viewer");
+        if (viewer && !viewer.hidden) {
+            viewer.hidden = true;
+            return;
+        }
+        if (heroFullscreen && !sheet.open) setHeroFullscreen(false);
     });
     function onScroll() {
         appbar.classList.toggle("scrolled", window.scrollY > 4);

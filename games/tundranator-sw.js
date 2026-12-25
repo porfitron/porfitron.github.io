@@ -1,4 +1,4 @@
-const CACHE = "tundranator-shell-v3";
+const CACHE = "tundranator-shell-v6";
 const ASSETS = [
   "./tundranator.html",
   "./tundranator.webmanifest",
@@ -13,7 +13,10 @@ const ASSETS = [
   "../tundra/tundra-kit.js",
   "../tundra/t3-tundra.glb",
   "../tundra/t3-bed-decal.png",
+  "../tundra/trd-off-road-decal.png",
   "../tundra/t3-grille-badge.png",
+  "../tundra/toyota-grille-emblem.png",
+  "../tundra/v8-grille-badge.png",
   "../tundra/vendor/three.module.min.js",
   "../tundra/vendor/three.core.min.js",
   "../tundra/vendor/loaders/GLTFLoader.js",
