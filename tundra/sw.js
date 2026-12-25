@@ -1,4 +1,4 @@
-const CACHE = "tundra-shell-v36";
+const CACHE = "tundra-shell-v50";
 const ASSETS = [
   "./",
   "./index.html",

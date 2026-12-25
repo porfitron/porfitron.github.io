@@ -2,10 +2,34 @@ import * as THREE from 'three';
 import { OrbitControls } from './vendor/controls/OrbitControls.js';
 import {
   DRACO_DECODER_PATH,
+  DEFAULT_CONFIG_ID,
+  DEFAULT_TRUCK_OPTIONS,
   buildStudioEnvironment,
   loadTundraModel,
   dressTundraScene,
+  applyTundraConfig,
+  resolveTundraConfig,
+  resolveTruckOptions,
 } from './tundra-kit.js';
+
+const PAINT_KEY = 'tundra.paint.v1';
+const OPTIONS_KEY = 'tundra.truck-options.v1';
+
+function readSavedConfigId() {
+  try {
+    return resolveTundraConfig(localStorage.getItem(PAINT_KEY)).id;
+  } catch (err) {
+    return DEFAULT_CONFIG_ID;
+  }
+}
+
+function readSavedTruckOptions() {
+  try {
+    return resolveTruckOptions(JSON.parse(localStorage.getItem(OPTIONS_KEY) || 'null'));
+  } catch (err) {
+    return { ...DEFAULT_TRUCK_OPTIONS };
+  }
+}
 
 const SHADOW_PLANE = { width: 4.8, length: 8.4 };
 const TIRE_CONTACTS = [
@@ -101,6 +125,9 @@ class TundraHero3D {
     this.activePointers = new Set();
     this.reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     this.clock = new THREE.Clock();
+    this.model = null;
+    this.configId = readSavedConfigId();
+    this.options = readSavedTruckOptions();
 
     document.addEventListener('visibilitychange', () => this.syncLoop());
     if (this.reduceMotion.addEventListener) {
@@ -258,8 +285,13 @@ class TundraHero3D {
     this.loading = true;
     loadTundraModel({ assetBase: '.', dracoPath: DRACO_DECODER_PATH })
       .then(({ model }) => {
+        this.model = model;
         this.scene.add(model);
-        dressTundraScene(this.scene, '.').then(() => this.renderOnce());
+        dressTundraScene(this.scene, '.').then(() => {
+          this.applyConfig(this.configId);
+          this.renderOnce();
+        });
+        this.applyConfig(this.configId);
         this.loaded = true;
         this.loading = false;
         this.resize();
@@ -377,6 +409,14 @@ class TundraHero3D {
     this.renderer.setSize(w, h, false);
   }
 
+  applyConfig(configId, options) {
+    this.configId = resolveTundraConfig(configId).id;
+    if (options) this.options = resolveTruckOptions(options);
+    if (this.scene) applyTundraConfig(this.scene, this.configId, this.options);
+    this.renderOnce();
+    return this.configId;
+  }
+
   renderOnce() {
     if (!this.renderer || !this.scene || !this.camera) return;
     if (this.controls) this.controls.update();
@@ -440,7 +480,7 @@ class TundraHero3D {
     if (!this.loaded || !this.host || !this.host.isConnected) return false;
     if (document.hidden || !this.visible) return false;
     const sheet = document.getElementById('sheet');
-    if (sheet && sheet.open) return false;
+    if (sheet && sheet.open && sheet.dataset.keep3d !== '1') return false;
     return true;
   }
 

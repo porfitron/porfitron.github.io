@@ -13,9 +13,34 @@ const INTERIOR_GREY = new THREE.Color(0x2b2d31);
 const TITANIUM = new THREE.Color(0x8d9298);
 const CHROME = new THREE.Color(0xc5c9ce);
 const INTERIOR_TRIM = /interior_(second|third|fourth|fifth|sixth|ninth)/;
+const DEFAULT_CONFIG_ID = 'terminator';
+const TUNDRA_CONFIGS = {
+  black: { id: 'black', label: 'Black', swatch: '#1A1B1F', color: 0x0b0c10 },
+  white: { id: 'white', label: 'White', swatch: '#E8E4D9', color: 0xe8e4d9 },
+  red: { id: 'red', label: 'Red', swatch: '#C41E3A', color: 0xb41d2a },
+  jade: { id: 'jade', label: 'Jade/Green', swatch: '#2A5A48', color: 0x1f4a3c },
+  salsa: { id: 'salsa', label: 'Salsa/Red', swatch: '#8E2430', color: 0x7a1f2b },
+  grey: { id: 'grey', label: 'Grey', swatch: '#8A8D91', color: 0x6d7074 },
+  terminator: { id: 'terminator', label: 'Terminator', swatch: '#0B0C10', color: 0x0b0c10, skull: true, t3: true },
+  'terminator-jade': { id: 'terminator-jade', label: 'Terminator', swatch: '#2A5A48', color: 0x1f4a3c, skull: true, t3: true },
+};
 
-function applyPaintFinish(mat) {
-  mat.color.copy(PAINT_BLACK);
+const DEFAULT_TRUCK_OPTIONS = { tonneau: true, trd: false, bedCap: false };
+
+function resolveTundraConfig(configId) {
+  return TUNDRA_CONFIGS[configId] || TUNDRA_CONFIGS[DEFAULT_CONFIG_ID];
+}
+
+function resolveTruckOptions(options) {
+  return {
+    tonneau: options && typeof options.tonneau === 'boolean' ? options.tonneau : DEFAULT_TRUCK_OPTIONS.tonneau,
+    trd: options && typeof options.trd === 'boolean' ? options.trd : DEFAULT_TRUCK_OPTIONS.trd,
+    bedCap: options && typeof options.bedCap === 'boolean' ? options.bedCap : DEFAULT_TRUCK_OPTIONS.bedCap,
+  };
+}
+
+function applyPaintFinish(mat, color = PAINT_BLACK) {
+  mat.color.copy(color);
   mat.metalness = 0.22;
   mat.roughness = 0.18;
   mat.transparent = false;
@@ -26,6 +51,21 @@ function applyPaintFinish(mat) {
     mat.clearcoat = 1;
     mat.clearcoatRoughness = 0.08;
   }
+}
+
+function applyRoofPaintFinish(mat, color = PAINT_BLACK) {
+  applyPaintFinish(mat, color);
+  mat.metalness = 0.12;
+  mat.roughness = 0.88;
+  mat.envMapIntensity = 0.14;
+  if ('clearcoat' in mat) {
+    mat.clearcoat = 0.28;
+    mat.clearcoatRoughness = 0.3;
+  }
+}
+
+function isBodyPaintName(name) {
+  return name.includes('carpaint') && !name.includes('exhaust');
 }
 
 function applyEightyPercentTint(mat) {
@@ -93,6 +133,7 @@ function createTailPipe(side) {
   pipe.add(run, sleeve, lip, inner);
   pipe.position.copy(start);
   pipe.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  pipe.name = 'TRD_Exhaust';
   return pipe;
 }
 
@@ -101,6 +142,12 @@ function addTrdExhaustTips(scene) {
 }
 
 const BEDSIDE_X_BY_Z = [
+  [-1.20, 0.923],
+  [-1.30, 0.933],
+  [-1.40, 0.935],
+  [-1.50, 0.934],
+  [-1.60, 0.921],
+  [-1.70, 0.911],
   [-1.78, 0.904],
   [-1.86, 0.897],
   [-1.94, 0.891],
@@ -126,8 +173,7 @@ function bedsideOuterX(z) {
   return last[1];
 }
 
-function createBedDecal(side, texture) {
-  const height = 0.1024;
+function createBedsideDecal(side, texture, { name, height, y, z }) {
   const width = height * (texture.image.width / texture.image.height);
   const geometry = new THREE.PlaneGeometry(width, height, 18, 2);
   const material = new THREE.MeshBasicMaterial({
@@ -140,7 +186,8 @@ function createBedDecal(side, texture) {
     side: THREE.FrontSide,
   });
   const mesh = new THREE.Mesh(geometry, material);
-  mesh.position.set(side * 0.89, 1.07, -2.02);
+  mesh.name = name;
+  mesh.position.set(side * 0.89, y, z);
   mesh.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
   mesh.updateMatrixWorld(true);
 
@@ -156,6 +203,51 @@ function createBedDecal(side, texture) {
   pos.needsUpdate = true;
   geometry.computeVertexNormals();
   return mesh;
+}
+
+const BEDSIDE_DECAL_PLACEMENT = {
+  height: 0.1024,
+  y: 1.07,
+  z: -2.02,
+};
+
+function createBedDecal(side, texture) {
+  return createBedsideDecal(side, texture, {
+    name: 'T3_Bed_Decal',
+    ...BEDSIDE_DECAL_PLACEMENT,
+  });
+}
+
+function createTrdDecalTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 220;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#d71920';
+  ctx.font = '900 148px Arial Black, Arial, sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('TRD', 18, 112);
+  ctx.fillStyle = '#f4f5f7';
+  ctx.font = '800 78px Arial, sans-serif';
+  ctx.fillText('OFF ROAD', 292, 118);
+  ctx.fillStyle = '#d71920';
+  ctx.fillRect(292, 168, 690, 10);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.needsUpdate = true;
+  return prepareDecalTexture(texture);
+}
+
+function addTrdBedDecals(scene) {
+  const texture = createTrdDecalTexture();
+  [1, -1].forEach((side) => {
+    const mesh = createBedsideDecal(side, texture, {
+      name: 'TRD_Bed_Decal',
+      ...BEDSIDE_DECAL_PLACEMENT,
+    });
+    mesh.visible = false;
+    scene.add(mesh);
+  });
 }
 
 function prepareDecalTexture(texture) {
@@ -343,7 +435,7 @@ function createTonneauGeometry() {
 
 function createTonneauCover() {
   const material = new THREE.MeshPhysicalMaterial({
-    color: PAINT_BLACK,
+    color: PAINT_BLACK.clone(),
     metalness: 0.22,
     roughness: 0.18,
     clearcoat: 1,
@@ -356,6 +448,340 @@ function createTonneauCover() {
 
 function addTonneauCover(scene) {
   scene.add(createTonneauCover());
+}
+
+const SHELL_Z_FRONT_BASE = -0.548;
+const SHELL_Z_REAR_BASE = -2.484;
+const SHELL_Y_BASE = 1.292;
+const SHELL_Y_RAIL = 1.346;
+const SHELL_Y_ROOF = 1.838;
+const SHELL_Y_SHOULDER = 1.708;
+const SHELL_TUMBLE = (17.4 * Math.PI) / 180;
+const CAB_REAR_RAKE = 0.202;
+const REAR_AERO_RAKE = 0.26;
+
+function shellFrontZ(y) {
+  return SHELL_Z_FRONT_BASE + CAB_REAR_RAKE * (y - SHELL_Y_BASE);
+}
+
+function shellRearZ(y) {
+  return SHELL_Z_REAR_BASE + REAR_AERO_RAKE * (y - SHELL_Y_BASE);
+}
+
+function shellZAt(y, t) {
+  return shellFrontZ(y) + t * (shellRearZ(y) - shellFrontZ(y));
+}
+
+function shellBaseHalfWidth(z) {
+  return Math.max(0.78, bedOuterHalfWidth(z) + 0.028);
+}
+
+function shellHalfWidthAtY(z, y) {
+  return shellBaseHalfWidth(z) - Math.tan(SHELL_TUMBLE) * Math.max(0, y - SHELL_Y_RAIL);
+}
+
+function camperShellPoint(u, z) {
+  const yBase = SHELL_Y_BASE;
+  const yRail = SHELL_Y_RAIL;
+  const yRoof = SHELL_Y_ROOF;
+  const yShoulder = SHELL_Y_SHOULDER;
+  const hwBase = shellBaseHalfWidth(z);
+  const hwShoulder = shellHalfWidthAtY(z, yShoulder);
+  const hwRoof = shellHalfWidthAtY(z, yRoof);
+  const keys = [
+    [0, -hwBase, yBase],
+    [0.08, -hwBase, yRail],
+    [0.18, -hwShoulder, yShoulder],
+    [0.26, -hwRoof, yRoof],
+    [0.5, 0, yRoof],
+    [0.74, hwRoof, yRoof],
+    [0.82, hwShoulder, yShoulder],
+    [0.92, hwBase, yRail],
+    [1, hwBase, yBase],
+  ];
+  const t = Math.min(1, Math.max(0, u));
+  for (let i = 0; i < keys.length - 1; i++) {
+    const [u0, x0, y0] = keys[i];
+    const [u1, x1, y1] = keys[i + 1];
+    if (t <= u1) {
+      const k = (t - u0) / (u1 - u0 || 1);
+      return new THREE.Vector3(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k, z);
+    }
+  }
+  return new THREE.Vector3(hwBase, yBase, z);
+}
+
+function createCamperShellGeometry() {
+  const nz = 36;
+  const nu = 36;
+  const positions = [];
+  const indices = [];
+  const grid = [];
+
+  for (let i = 0; i <= nz; i++) {
+    const t = i / nz;
+    const zMid = shellZAt((SHELL_Y_BASE + SHELL_Y_ROOF) / 2, t);
+    grid[i] = [];
+    for (let j = 0; j <= nu; j++) {
+      const p = camperShellPoint(j / nu, zMid);
+      grid[i][j] = positions.length / 3;
+      positions.push(p.x, p.y, shellZAt(p.y, t));
+    }
+  }
+
+  for (let i = 0; i < nz; i++) {
+    for (let j = 0; j < nu; j++) {
+      const a = grid[i][j];
+      const b = grid[i][j + 1];
+      const c = grid[i + 1][j + 1];
+      const d = grid[i + 1][j];
+      indices.push(a, b, c, a, c, d);
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function createCamperShellCapGeometry(faceRear) {
+  const nu = 36;
+  const t = faceRear ? 1 : 0;
+  const zMid = shellZAt((SHELL_Y_BASE + SHELL_Y_ROOF) / 2, t);
+  const positions = [];
+  const indices = [];
+  const ring = [];
+  for (let j = 0; j <= nu; j++) {
+    const p = camperShellPoint(j / nu, zMid);
+    ring.push(positions.length / 3);
+    positions.push(p.x, p.y, shellZAt(p.y, t));
+  }
+  const centerY = (SHELL_Y_BASE + SHELL_Y_ROOF) / 2;
+  const center = positions.length / 3;
+  positions.push(0, centerY, shellZAt(centerY, t));
+  for (let j = 0; j < nu; j++) {
+    if (faceRear) indices.push(center, ring[j], ring[j + 1]);
+    else indices.push(center, ring[j + 1], ring[j]);
+  }
+  if (faceRear) indices.push(center, ring[nu], ring[0]);
+  else indices.push(center, ring[0], ring[nu]);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function createShellPaintMaterial() {
+  const material = new THREE.MeshPhysicalMaterial({
+    color: PAINT_BLACK.clone(),
+    metalness: 0.22,
+    roughness: 0.18,
+    clearcoat: 1,
+    clearcoatRoughness: 0.08,
+  });
+  applyPaintFinish(material);
+  return material;
+}
+
+function createCamperGlassMaterial() {
+  return new THREE.MeshPhysicalMaterial({
+    color: 0x0a0c10,
+    metalness: 0.12,
+    roughness: 0.08,
+    transparent: true,
+    opacity: 0.84,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+}
+
+function createCamperWindow(width, height) {
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), createCamperGlassMaterial());
+  mesh.name = 'Camper_Shell_Glass';
+  return mesh;
+}
+
+function roundedConvexPolygonGeometry(corners, radius, arcSegs = 6) {
+  const n = corners.length;
+  const outline = [];
+  for (let i = 0; i < n; i++) {
+    const prev = corners[(i - 1 + n) % n];
+    const curr = corners[i];
+    const next = corners[(i + 1) % n];
+    const inDx = curr.x - prev.x;
+    const inDy = curr.y - prev.y;
+    const outDx = next.x - curr.x;
+    const outDy = next.y - curr.y;
+    const inLen = Math.hypot(inDx, inDy) || 1;
+    const outLen = Math.hypot(outDx, outDy) || 1;
+    const r = Math.min(radius, inLen * 0.42, outLen * 0.42);
+    const idx = inDx / inLen;
+    const idy = inDy / inLen;
+    const odx = outDx / outLen;
+    const ody = outDy / outLen;
+    const inNx = -idy;
+    const inNy = idx;
+    const outNx = -ody;
+    const outNy = odx;
+    const start = { x: curr.x - idx * r, y: curr.y - idy * r };
+    const end = { x: curr.x + odx * r, y: curr.y + ody * r };
+    const a1x = curr.x + inNx * r;
+    const a1y = curr.y + inNy * r;
+    const a2x = curr.x + outNx * r;
+    const a2y = curr.y + outNy * r;
+    const det = idx * ody - idy * odx;
+    let cx = (a1x + a2x) / 2;
+    let cy = (a1y + a2y) / 2;
+    if (Math.abs(det) > 1e-6) {
+      const t = ((a2x - a1x) * ody - (a2y - a1y) * odx) / det;
+      cx = a1x + idx * t;
+      cy = a1y + idy * t;
+    }
+    const a0 = Math.atan2(start.y - cy, start.x - cx);
+    const a1 = Math.atan2(end.y - cy, end.x - cx);
+    let sweepCCW = a1 - a0;
+    while (sweepCCW <= -Math.PI) sweepCCW += Math.PI * 2;
+    while (sweepCCW > Math.PI) sweepCCW -= Math.PI * 2;
+    const sweepCW = sweepCCW > 0 ? sweepCCW - Math.PI * 2 : sweepCCW + Math.PI * 2;
+    const midDist = (sweep) => {
+      const a = a0 + sweep / 2;
+      return Math.hypot(cx + Math.cos(a) * r - curr.x, cy + Math.sin(a) * r - curr.y);
+    };
+    const sweep = midDist(sweepCCW) <= midDist(sweepCW) ? sweepCCW : sweepCW;
+    outline.push(start);
+    for (let s = 1; s < arcSegs; s++) {
+      const a = a0 + sweep * (s / arcSegs);
+      outline.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r });
+    }
+    outline.push(end);
+  }
+
+  const positions = [];
+  const indices = [];
+  let cx = 0;
+  let cy = 0;
+  for (const p of outline) {
+    cx += p.x;
+    cy += p.y;
+  }
+  cx /= outline.length;
+  cy /= outline.length;
+  positions.push(cx, cy, 0);
+  for (const p of outline) positions.push(p.x, p.y, 0);
+  for (let i = 0; i < outline.length; i++) {
+    const a = 1 + i;
+    const b = 1 + ((i + 1) % outline.length);
+    indices.push(0, a, b);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function createCamperRearWindowGeometry(bottomWidth, height) {
+  const inset = Math.tan(SHELL_TUMBLE) * height;
+  const hb = bottomWidth / 2;
+  const ht = Math.max(0.12, hb - inset);
+  const hh = height / 2;
+  return roundedConvexPolygonGeometry(
+    [
+      { x: -hb, y: -hh },
+      { x: hb, y: -hh },
+      { x: ht, y: hh },
+      { x: -ht, y: hh },
+    ],
+    0.038
+  );
+}
+
+function createCamperRearWindow(bottomWidth, height) {
+  const mesh = new THREE.Mesh(
+    createCamperRearWindowGeometry(bottomWidth, height),
+    createCamperGlassMaterial()
+  );
+  mesh.name = 'Camper_Shell_Glass';
+  return mesh;
+}
+
+function createCamperSideWindowGeometry(width, height, shear, side) {
+  const hw = width / 2;
+  const hh = height / 2;
+  const topShift = (side < 0 ? 1 : -1) * shear;
+  return roundedConvexPolygonGeometry(
+    [
+      { x: -hw - topShift, y: -hh },
+      { x: hw - topShift, y: -hh },
+      { x: hw + topShift, y: hh },
+      { x: -hw + topShift, y: hh },
+    ],
+    0.046
+  );
+}
+
+function createCamperSideWindow(width, height, shear, side) {
+  const mesh = new THREE.Mesh(
+    createCamperSideWindowGeometry(width, height, shear, side),
+    createCamperGlassMaterial()
+  );
+  mesh.name = 'Camper_Shell_Glass';
+  return mesh;
+}
+
+function placeShellSideWindow(mesh, side, z, y) {
+  const x = shellHalfWidthAtY(z, y) + 0.01;
+  mesh.position.set(side * x, y, z);
+  const outward = new THREE.Vector3(side * Math.cos(SHELL_TUMBLE), Math.sin(SHELL_TUMBLE), 0).normalize();
+  const up = new THREE.Vector3(-side * Math.sin(SHELL_TUMBLE), Math.cos(SHELL_TUMBLE), 0).normalize();
+  const along = new THREE.Vector3(0, 0, side > 0 ? -1 : 1);
+  mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(along, up, outward));
+}
+
+function createCamperShell() {
+  const group = new THREE.Group();
+  group.name = 'Camper_Shell';
+  group.visible = false;
+
+  const paint = createShellPaintMaterial();
+  const body = new THREE.Mesh(createCamperShellGeometry(), paint);
+  body.name = 'Camper_Shell_Body';
+  group.add(body);
+
+  const front = new THREE.Mesh(createCamperShellCapGeometry(false), paint);
+  front.name = 'Camper_Shell_Body';
+  group.add(front);
+
+  const rear = new THREE.Mesh(createCamperShellCapGeometry(true), paint);
+  rear.name = 'Camper_Shell_Body';
+  group.add(rear);
+
+  const sideY = 1.545;
+  const sideZ = shellZAt(sideY, 0.5);
+  const sideShear = 0.028;
+  const leftWindow = createCamperSideWindow(1.46, 0.292, sideShear, -1);
+  const rightWindow = createCamperSideWindow(1.46, 0.292, sideShear, 1);
+  placeShellSideWindow(leftWindow, -1, sideZ, sideY);
+  placeShellSideWindow(rightWindow, 1, sideZ, sideY);
+  group.add(leftWindow, rightWindow);
+
+  const rearWindow = createCamperRearWindow(1.16, 0.24);
+  const rearY = 1.545;
+  rearWindow.position.set(0, rearY, shellRearZ(rearY) - 0.008);
+  const rearNormal = new THREE.Vector3(0, REAR_AERO_RAKE, -1).normalize();
+  const rearUp = new THREE.Vector3(0, 1, REAR_AERO_RAKE).normalize();
+  const rearRight = new THREE.Vector3().crossVectors(rearUp, rearNormal).normalize();
+  rearUp.crossVectors(rearNormal, rearRight).normalize();
+  rearWindow.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(rearRight, rearUp, rearNormal));
+  group.add(rearWindow);
+  return group;
+}
+
+function addCamperShell(scene) {
+  scene.add(createCamperShell());
 }
 
 /**
@@ -412,17 +838,10 @@ function prepareTundraModel(model) {
     for (const mat of materials) {
       if (!mat) continue;
       const name = (mat.name || '').toLowerCase();
-      if (name.includes('carpaint') && !name.includes('exhaust')) {
+      if (isBodyPaintName(name)) {
         applyPaintFinish(mat);
       } else if (name.includes('roof_glass')) {
-        applyPaintFinish(mat);
-        mat.metalness = 0.12;
-        mat.roughness = 0.88;
-        mat.envMapIntensity = 0.14;
-        if ('clearcoat' in mat) {
-          mat.clearcoat = 0.28;
-          mat.clearcoatRoughness = 0.3;
-        }
+        applyRoofPaintFinish(mat);
       } else if (
         name.includes('l_rear_window_windowglass') ||
         name.includes('r_rear_window_windowglass') ||
@@ -533,9 +952,66 @@ function loadTundraModel({ assetBase = '.', dracoPath = './vendor/draco/' } = {}
   });
 }
 
+function applyTundraConfig(scene, configId = DEFAULT_CONFIG_ID, options) {
+  const config = resolveTundraConfig(configId);
+  const opts = resolveTruckOptions(options);
+  const color = new THREE.Color(config.color);
+  const showT3 = Boolean(config.t3);
+  const showTonneau = opts.tonneau && !opts.bedCap;
+  const showExhaust = Boolean(config.t3) || opts.trd;
+  const showTrdDecals = opts.trd && !showT3;
+  scene.traverse((obj) => {
+    if (obj.name === 'T3_Bed_Decal' || obj.name === 'T3_Grille_Badge') {
+      obj.visible = showT3;
+      return;
+    }
+    if (obj.name === 'TRD_Bed_Decal') {
+      obj.visible = showTrdDecals;
+      return;
+    }
+    if (obj.name === 'TRD_Exhaust') {
+      obj.visible = showExhaust;
+      return;
+    }
+    if (obj.name === 'Camper_Shell') {
+      obj.visible = opts.bedCap;
+    }
+    if (obj.name === 'Tonneau_Cover') {
+      obj.visible = showTonneau;
+      if (obj.material) {
+        applyPaintFinish(obj.material, color);
+        obj.material.needsUpdate = true;
+      }
+      return;
+    }
+    if (obj.name === 'Camper_Shell_Body' && obj.material) {
+      applyPaintFinish(obj.material, color);
+      obj.material.envMapIntensity = 1;
+      obj.material.needsUpdate = true;
+      return;
+    }
+    if (!obj.isMesh) return;
+    const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const mat of materials) {
+      if (!mat) continue;
+      const name = (mat.name || '').toLowerCase();
+      if (isBodyPaintName(name)) {
+        applyPaintFinish(mat, color);
+        mat.needsUpdate = true;
+      } else if (name.includes('roof_glass')) {
+        applyRoofPaintFinish(mat, color);
+        mat.needsUpdate = true;
+      }
+    }
+  });
+  return config;
+}
+
 function dressTundraScene(scene, assetBase = '.') {
   addTrdExhaustTips(scene);
   addTonneauCover(scene);
+  addCamperShell(scene);
+  addTrdBedDecals(scene);
   return new Promise((resolve) => {
     let pending = 2;
     const done = () => {
@@ -550,6 +1026,11 @@ function dressTundraScene(scene, assetBase = '.') {
 export {
   MODEL_URL,
   DRACO_DECODER_PATH,
+  DEFAULT_CONFIG_ID,
+  DEFAULT_TRUCK_OPTIONS,
+  TUNDRA_CONFIGS,
+  resolveTundraConfig,
+  resolveTruckOptions,
   buildStudioEnvironment,
   prepareTundraModel,
   addTrdExhaustTips,
@@ -558,4 +1039,5 @@ export {
   addGrilleBadge,
   loadTundraModel,
   dressTundraScene,
+  applyTundraConfig,
 };
