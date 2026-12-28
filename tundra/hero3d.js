@@ -6,10 +6,11 @@ import {
   DEFAULT_TRUCK_OPTIONS,
   buildStudioEnvironment,
   loadTundraModel,
+  loadT800Endoskeleton,
   dressTundraScene,
   applyTundraConfig,
   normalizeTruckSetup,
-} from './tundra-kit.js?v=70';
+} from './tundra-kit.js?v=112';
 
 const PAINT_KEY = 'tundra.paint.v1';
 const OPTIONS_KEY = 'tundra.truck-options.v1';
@@ -296,6 +297,16 @@ class TundraHero3D {
           this.host.classList.add('has-3d');
         }
         this.syncLoop();
+        loadT800Endoskeleton({ assetBase: '.', dracoPath: DRACO_DECODER_PATH })
+          .then(({ figure }) => {
+            if (!this.scene) return;
+            this.scene.add(figure);
+            this.applyConfig(this.configId);
+            this.renderOnce();
+          })
+          .catch((err) => {
+            console.warn('TundraHero3D T-800 model failed to load:', err);
+          });
       })
       .catch((err) => {
         console.warn('TundraHero3D model failed to load:', err);

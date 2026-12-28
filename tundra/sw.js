@@ -1,4 +1,4 @@
-const CACHE = "tundra-shell-v70";
+const CACHE = "tundra-shell-v112";
 const ASSETS = [
   "./",
   "./index.html",
@@ -6,6 +6,7 @@ const ASSETS = [
   "./hero3d.js",
   "./tundra-kit.js",
   "./t3-tundra.glb",
+  "./t800-endoskeleton.glb",
   "./t3-bed-decal.png",
   "./trd-off-road-decal.png",
   "./t3-grille-badge.png",
