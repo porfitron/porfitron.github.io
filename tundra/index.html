@@ -28,7 +28,7 @@
       }
     }
     </script>
-    <script type="module" src="./hero3d.js"></script>
+    <script type="module" src="./hero3d.js?v=70"></script>
     <style>
         :root {
             color-scheme: dark;
@@ -1008,6 +1008,11 @@
         { id: "v8", label: "V8" },
         { id: "trd", label: "TRD" },
         { id: "terminator", label: "Terminator" }
+    ];
+    const CUSTOM_OPTIONS = [
+        { id: "overland", label: "Overland", bed: "bedCap" },
+        { id: "freedom", label: "Freedom", paintId: "sand", bed: "open" },
+        { id: "tundranator", label: "Tundranator", paintId: "black", bed: "open" }
     ];
     const TRD_COLORS = [
         { id: "black", label: "Black", swatch: "#111214" },
@@ -2209,9 +2214,22 @@
     function terminatorAllowed(paintId) {
         return paintId === "black" || paintId === "jade";
     }
+    function customPackage(id) {
+        return CUSTOM_OPTIONS.find((option) => option.id === id) || null;
+    }
+    function effectivePaintId(paintId, options) {
+        const pack = customPackage(options && options.custom);
+        return pack && pack.paintId ? pack.paintId : paintId;
+    }
+    function effectiveBed(options) {
+        const pack = customPackage(options && options.custom);
+        return pack ? pack.bed : options.bed;
+    }
     function constrainTruckOptions(paintId, options) {
         const next = { ...options };
-        if (!terminatorAllowed(paintId)) next.terminator = false;
+        next.custom = customPackage(next.custom) ? next.custom : null;
+        const customPaint = next.custom ? customPackage(next.custom).paintId || null : null;
+        if (!terminatorAllowed(paintId) && !(customPaint && terminatorAllowed(customPaint))) next.terminator = false;
         if (next.terminator) {
             next.trd = false;
             next.v8 = false;
@@ -2234,7 +2252,8 @@
             trd: false,
             trdColor: "black",
             v8: false,
-            terminator: true
+            terminator: true,
+            custom: null
         };
         if (storedOptions && typeof storedOptions === "object") {
             if (storedOptions.bed === "open" || storedOptions.bed === "tonneau" || storedOptions.bed === "bedCap") {
@@ -2248,6 +2267,7 @@
             else if (storedPaint === "terminator" || storedPaint === "terminator-jade") options.terminator = true;
             else if (storedPaint) options.terminator = false;
             if (TRD_COLORS.some((color) => color.id === storedOptions.trdColor)) options.trdColor = storedOptions.trdColor;
+            if (customPackage(storedOptions.custom)) options.custom = storedOptions.custom;
         } else if (storedPaint === "terminator" || storedPaint === "terminator-jade") {
             options.terminator = true;
             options.v8 = false;
@@ -2314,40 +2334,82 @@
                 <div class="group truck-options" role="radiogroup" aria-label="Bed">${BED_OPTIONS.map((option) => `<label class="truck-option"><input type="radio" name="truck-bed" data-truck-bed="${esc(option.id)}"${option.id === selected ? " checked" : ""}><span>${esc(option.label)}</span></label>`).join("")}</div>`;
     }
     function trimOptionsHtml(paintId, options) {
-        const terminatorOk = terminatorAllowed(paintId);
+        const shownPaint = effectivePaintId(paintId, options);
+        const terminatorOk = terminatorAllowed(shownPaint);
+        const terminatorOn = Boolean(options.terminator) && terminatorOk;
         return `<p class="group-label">Trim</p>
                 <div class="group truck-options">${TRIM_OPTIONS.map((option) => {
                     const disabled = option.id === "terminator" && !terminatorOk;
-                    return `<label class="truck-option"><input type="checkbox" data-truck-option="${esc(option.id)}"${options[option.id] ? " checked" : ""}${disabled ? " disabled" : ""}><span>${esc(option.label)}</span></label>`;
+                    const checked = option.id === "terminator" ? terminatorOn : Boolean(options[option.id]);
+                    return `<label class="truck-option"><input type="checkbox" data-truck-option="${esc(option.id)}"${checked ? " checked" : ""}${disabled ? " disabled" : ""}><span>${esc(option.label)}</span></label>`;
                 }).join("")}</div>
-                ${trdColorsHtml(options.trdColor, options.trd && !options.terminator)}`;
+                ${trdColorsHtml(options.trdColor, options.trd && !terminatorOn)}`;
+    }
+    function customOptionsHtml(selected) {
+        return `<p class="group-label">Custom</p>
+                <div class="group truck-options">${CUSTOM_OPTIONS.map((option) => `<label class="truck-option"><input type="checkbox" data-truck-custom="${esc(option.id)}"${option.id === selected ? " checked" : ""}><span>${esc(option.label)}</span></label>`).join("")}</div>`;
     }
     function truckOptionsHtml(paintId, options) {
-        return `${bedOptionsHtml(options.bed)}${trimOptionsHtml(paintId, options)}`;
+        return `${bedOptionsHtml(effectiveBed(options))}${trimOptionsHtml(paintId, options)}${customOptionsHtml(options.custom)}`;
+    }
+    function syncPaintUi() {
+        if (!paintSession) return;
+        const shownPaint = effectivePaintId(paintSession.draft, paintSession.options);
+        sheet.querySelectorAll("[data-paint]").forEach((button) => {
+            button.setAttribute("aria-pressed", button.dataset.paint === shownPaint ? "true" : "false");
+        });
     }
     function syncTruckOptionsUi() {
         if (!paintSession) return;
         const options = paintSession.options;
+        const shownPaint = effectivePaintId(paintSession.draft, options);
+        const shownBed = effectiveBed(options);
+        const terminatorOk = terminatorAllowed(shownPaint);
+        const terminatorOn = Boolean(options.terminator) && terminatorOk;
         sheet.querySelectorAll("[data-truck-bed]").forEach((input) => {
-            input.checked = input.dataset.truckBed === options.bed;
+            input.checked = input.dataset.truckBed === shownBed;
         });
         sheet.querySelectorAll("[data-truck-option]").forEach((input) => {
             const id = input.dataset.truckOption;
-            input.checked = Boolean(options[id]);
-            if (id === "terminator") input.disabled = !terminatorAllowed(paintSession.draft);
+            input.checked = id === "terminator" ? terminatorOn : Boolean(options[id]);
+            if (id === "terminator") input.disabled = !terminatorOk;
+        });
+        sheet.querySelectorAll("[data-truck-custom]").forEach((input) => {
+            input.checked = input.dataset.truckCustom === options.custom;
         });
         const colors = sheet.querySelector("#trdColors");
-        if (colors) colors.hidden = !(options.trd && !options.terminator);
+        if (colors) colors.hidden = !(options.trd && !terminatorOn);
+        syncPaintUi();
+    }
+    function rememberFactoryLook() {
+        if (!paintSession || paintSession.options.custom) return;
+        paintSession.basePaint = paintSession.draft;
+        paintSession.baseBed = paintSession.options.bed;
+    }
+    function adoptEffectiveLook() {
+        if (!paintSession) return;
+        paintSession.draft = effectivePaintId(paintSession.draft, paintSession.options);
+        paintSession.options.bed = effectiveBed(paintSession.options);
+        paintSession.options.custom = null;
+        paintSession.basePaint = paintSession.draft;
+        paintSession.baseBed = paintSession.options.bed;
     }
     function openPaintConfig() {
         const setup = savedSetup();
         const saved = setup.paintId;
         const options = setup.options;
-        paintSession = { saved, draft: saved, optionsSaved: { ...options }, options: { ...options } };
+        paintSession = {
+            saved,
+            draft: saved,
+            optionsSaved: { ...options },
+            options: { ...options },
+            basePaint: saved,
+            baseBed: options.bed
+        };
         sheet.dataset.keep3d = "1";
         sheet.classList.add("paint-sheet");
-        openSheet(`<p class="lead">Pick a factory color, then set the bed and trim.</p>
-                ${paintGridHtml(saved)}
+        openSheet(`<p class="lead">Pick a factory color, then set the bed, trim, and custom look.</p>
+                ${paintGridHtml(effectivePaintId(saved, options))}
                 ${truckOptionsHtml(saved, options)}
                 <div class="actions">
                     <button class="btn full" type="button" id="savePaint">Save</button>
@@ -2356,7 +2418,9 @@
     }
     function setBed(id) {
         if (!paintSession || !BED_OPTIONS.some((option) => option.id === id)) return;
+        if (paintSession.options.custom) adoptEffectiveLook();
         paintSession.options.bed = id;
+        paintSession.baseBed = id;
         paintSession.options = constrainTruckOptions(paintSession.draft, paintSession.options);
         applyPaint(paintSession.draft, paintSession.options);
         syncTruckOptionsUi();
@@ -2364,13 +2428,30 @@
     }
     function setTruckOption(id, checked) {
         if (!paintSession || !TRIM_OPTIONS.some((option) => option.id === id)) return;
-        if (id === "terminator" && checked && !terminatorAllowed(paintSession.draft)) return;
+        const shownPaint = effectivePaintId(paintSession.draft, paintSession.options);
+        if (id === "terminator" && checked && !terminatorAllowed(shownPaint)) return;
         paintSession.options[id] = Boolean(checked);
         if (id === "terminator" && checked) {
             paintSession.options.trd = false;
             paintSession.options.v8 = false;
         }
         if ((id === "trd" || id === "v8") && checked) paintSession.options.terminator = false;
+        paintSession.options = constrainTruckOptions(paintSession.draft, paintSession.options);
+        applyPaint(paintSession.draft, paintSession.options);
+        syncTruckOptionsUi();
+        buzz();
+    }
+    function setCustomOption(id, checked) {
+        if (!paintSession || !customPackage(id)) return;
+        if (checked) {
+            rememberFactoryLook();
+            paintSession.options.custom = id;
+        } else if (paintSession.options.custom === id) {
+            const pack = customPackage(id);
+            paintSession.options.custom = null;
+            if (pack && pack.paintId) paintSession.draft = paintSession.basePaint;
+            paintSession.options.bed = paintSession.baseBed;
+        }
         paintSession.options = constrainTruckOptions(paintSession.draft, paintSession.options);
         applyPaint(paintSession.draft, paintSession.options);
         syncTruckOptionsUi();
@@ -2387,12 +2468,12 @@
     }
     function choosePaint(id) {
         if (!paintSession || !PAINTS.some((paint) => paint.id === id)) return;
+        const pack = customPackage(paintSession.options.custom);
+        if (pack && pack.paintId) adoptEffectiveLook();
         paintSession.draft = id;
+        paintSession.basePaint = id;
         paintSession.options = constrainTruckOptions(id, paintSession.options);
         applyPaint(id, paintSession.options);
-        sheet.querySelectorAll("[data-paint]").forEach((button) => {
-            button.setAttribute("aria-pressed", button.dataset.paint === id ? "true" : "false");
-        });
         syncTruckOptionsUi();
         buzz();
     }
@@ -2688,6 +2769,8 @@
     sheet.addEventListener("change", (event) => {
         const bed = event.target.closest("[data-truck-bed]");
         if (bed) { setBed(bed.dataset.truckBed); return; }
+        const custom = event.target.closest("[data-truck-custom]");
+        if (custom) { setCustomOption(custom.dataset.truckCustom, custom.checked); return; }
         const input = event.target.closest("[data-truck-option]");
         if (input) setTruckOption(input.dataset.truckOption, input.checked);
     });

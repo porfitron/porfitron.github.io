@@ -27,6 +27,11 @@ const TUNDRA_CONFIGS = {
 const LEGACY_PAINT_IDS = { red: 'sand', terminator: 'black', 'terminator-jade': 'jade' };
 const TERMINATOR_PAINTS = new Set(['black', 'jade']);
 const BED_CHOICES = new Set(['open', 'tonneau', 'bedCap']);
+const CUSTOM_PACKAGES = {
+  overland: { id: 'overland', bed: 'bedCap', bedCapPaintId: 'black', matte: true, stance: true },
+  freedom: { id: 'freedom', paintId: 'sand', bed: 'open', matte: true },
+  tundranator: { id: 'tundranator', paintId: 'black', bed: 'open', matte: true },
+};
 
 const DEFAULT_TRUCK_OPTIONS = {
   bed: 'tonneau',
@@ -36,6 +41,7 @@ const DEFAULT_TRUCK_OPTIONS = {
   trdColor: 'black',
   v8: false,
   terminator: true,
+  custom: null,
 };
 const TRD_DECAL_COLORS = {
   black: { fill: [8, 8, 10], ink: [255, 255, 255] },
@@ -56,6 +62,15 @@ function terminatorAllowed(paintId) {
   return TERMINATOR_PAINTS.has(resolvePaintId(paintId));
 }
 
+function resolveCustomId(value) {
+  return CUSTOM_PACKAGES[value] ? value : null;
+}
+
+function resolveCustomPackage(options) {
+  const id = resolveCustomId(options && options.custom);
+  return id ? CUSTOM_PACKAGES[id] : null;
+}
+
 function resolveBedChoice(options) {
   if (options && BED_CHOICES.has(options.bed)) return options.bed;
   if (options && options.bedCap === true) return 'bedCap';
@@ -72,7 +87,11 @@ function resolveTruckOptions(options, paintId) {
   if (src && typeof src.terminator === 'boolean') terminator = src.terminator;
   else if (migratedTerminator || firstVisit) terminator = true;
   else terminator = false;
-  if (terminator && !terminatorAllowed(rawPaint || DEFAULT_CONFIG_ID)) terminator = false;
+  const custom = resolveCustomId(src && src.custom);
+  const customPaint = custom ? CUSTOM_PACKAGES[custom].paintId || null : null;
+  if (terminator && !terminatorAllowed(rawPaint || DEFAULT_CONFIG_ID) && !(customPaint && terminatorAllowed(customPaint))) {
+    terminator = false;
+  }
 
   let trd = src && typeof src.trd === 'boolean' ? src.trd : DEFAULT_TRUCK_OPTIONS.trd;
   let v8;
@@ -92,6 +111,7 @@ function resolveTruckOptions(options, paintId) {
     trdColor: src && TRD_DECAL_COLORS[src.trdColor] ? src.trdColor : DEFAULT_TRUCK_OPTIONS.trdColor,
     v8,
     terminator,
+    custom: resolveCustomId(src && src.custom),
   };
 }
 
@@ -102,10 +122,37 @@ function normalizeTruckSetup(paintId, options) {
   };
 }
 
+function resolveEffectiveTruckSetup(paintId, options) {
+  const setup = normalizeTruckSetup(paintId, options);
+  const pack = resolveCustomPackage(setup.options);
+  if (!pack) {
+    return {
+      paintId: setup.paintId,
+      options: setup.options,
+      matte: false,
+      bedCapPaintId: setup.paintId,
+      custom: null,
+      stance: false,
+    };
+  }
+  const packPaint = pack.paintId || setup.paintId;
+  const effectiveOptions = resolveTruckOptions({ ...setup.options, bed: pack.bed }, packPaint);
+  effectiveOptions.custom = pack.id;
+  return {
+    paintId: packPaint,
+    options: effectiveOptions,
+    matte: Boolean(pack.matte),
+    bedCapPaintId: pack.bedCapPaintId || packPaint,
+    custom: pack.id,
+    stance: Boolean(pack.stance),
+  };
+}
+
 function applyPaintFinish(mat, color = PAINT_BLACK, metallic = false) {
   mat.color.copy(color);
   mat.metalness = metallic ? 0.62 : 0.22;
   mat.roughness = metallic ? 0.2 : 0.18;
+  mat.envMapIntensity = 1;
   mat.transparent = false;
   mat.opacity = 1;
   mat.depthWrite = true;
@@ -116,7 +163,31 @@ function applyPaintFinish(mat, color = PAINT_BLACK, metallic = false) {
   }
 }
 
-function applyRoofPaintFinish(mat, color = PAINT_BLACK, metallic = false) {
+function applyMattePaintFinish(mat, color = PAINT_BLACK) {
+  mat.color.copy(color);
+  mat.metalness = 0.03;
+  mat.roughness = 0.84;
+  mat.envMapIntensity = 0.18;
+  mat.transparent = false;
+  mat.opacity = 1;
+  mat.depthWrite = true;
+  if ('transmission' in mat) mat.transmission = 0;
+  if ('clearcoat' in mat) {
+    mat.clearcoat = 0;
+    mat.clearcoatRoughness = 1;
+  }
+}
+
+function applyBodyPaintFinish(mat, color = PAINT_BLACK, metallic = false, matte = false) {
+  if (matte) applyMattePaintFinish(mat, color);
+  else applyPaintFinish(mat, color, metallic);
+}
+
+function applyRoofPaintFinish(mat, color = PAINT_BLACK, metallic = false, matte = false) {
+  if (matte) {
+    applyMattePaintFinish(mat, color);
+    return;
+  }
   applyPaintFinish(mat, color, metallic);
   mat.metalness = metallic ? 0.28 : 0.12;
   mat.roughness = 0.88;
@@ -129,6 +200,12 @@ function applyRoofPaintFinish(mat, color = PAINT_BLACK, metallic = false) {
 
 function isBodyPaintName(name) {
   return name.includes('carpaint') && !name.includes('exhaust');
+}
+
+function applyChromeFinish(mat) {
+  mat.color.copy(CHROME);
+  mat.metalness = 1;
+  mat.roughness = Math.min(mat.roughness ?? 0.2, 0.18);
 }
 
 function applyEightyPercentTint(mat) {
@@ -437,28 +514,15 @@ function lerpTonneauKeys(z, keys) {
   return last[1];
 }
 
-function bedOuterHalfWidth(z) {
-  return lerpTonneauKeys(z, [
-    [-0.538, 0.876],
-    [-0.70, 0.882],
-    [-0.90, 0.892],
-    [-1.20, 0.916],
-    [-1.50, 0.924],
-    [-1.80, 0.900],
-    [-2.10, 0.868],
-    [-2.35, 0.858],
-    [-2.50, 0.848],
-  ]);
+const BED_OUTER_HALF_WIDTH = 0.876;
+const TONNEAU_HALF_FLAT = 0.825;
+
+function bedOuterHalfWidth(_z) {
+  return BED_OUTER_HALF_WIDTH;
 }
 
-function tonneauHalfFlat(z) {
-  return lerpTonneauKeys(z, [
-    [-0.538, 0.825],
-    [-1.50, 0.846],
-    [-2.05, 0.830],
-    [-2.35, 0.830],
-    [-2.50, 0.827],
-  ]);
+function tonneauHalfFlat(_z) {
+  return TONNEAU_HALF_FLAT;
 }
 
 function tonneauWrapDrop(z) {
@@ -594,6 +658,9 @@ const SHELL_Y_RAIL = 1.346;
 const SHELL_Y_ROOF = 1.838;
 const SHELL_Y_SHOULDER = 1.708;
 const SHELL_TUMBLE = (17.4 * Math.PI) / 180;
+const SHELL_SEAM_RADIUS = 0.038;
+const SHELL_FILLET_SEGS = 7;
+const SHELL_CORNER_SEGS = 7;
 const CAB_REAR_RAKE = 0.202;
 const REAR_AERO_RAKE = 0.26;
 
@@ -617,56 +684,185 @@ function shellHalfWidthAtY(z, y) {
   return shellBaseHalfWidth(z) - Math.tan(SHELL_TUMBLE) * Math.max(0, y - SHELL_Y_RAIL);
 }
 
-function camperShellPoint(u, z) {
-  const yBase = SHELL_Y_BASE;
-  const yRail = SHELL_Y_RAIL;
-  const yRoof = SHELL_Y_ROOF;
-  const yShoulder = SHELL_Y_SHOULDER;
-  const hwBase = shellBaseHalfWidth(z);
-  const hwShoulder = shellHalfWidthAtY(z, yShoulder);
-  const hwRoof = shellHalfWidthAtY(z, yRoof);
-  const keys = [
-    [0, -hwBase, yBase],
-    [0.08, -hwBase, yRail],
-    [0.18, -hwShoulder, yShoulder],
-    [0.26, -hwRoof, yRoof],
-    [0.5, 0, yRoof],
-    [0.74, hwRoof, yRoof],
-    [0.82, hwShoulder, yShoulder],
-    [0.92, hwBase, yRail],
-    [1, hwBase, yBase],
-  ];
-  const t = Math.min(1, Math.max(0, u));
-  for (let i = 0; i < keys.length - 1; i++) {
-    const [u0, x0, y0] = keys[i];
-    const [u1, x1, y1] = keys[i + 1];
-    if (t <= u1) {
-      const k = (t - u0) / (u1 - u0 || 1);
-      return new THREE.Vector3(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k, z);
+function filletOpenPolyline(points, radius, segs) {
+  const corners = [];
+  for (let i = 1; i < points.length - 1; i++) {
+    const prev = points[i - 1];
+    const curr = points[i];
+    const next = points[i + 1];
+    const v1x = prev.x - curr.x;
+    const v1y = prev.y - curr.y;
+    const v2x = next.x - curr.x;
+    const v2y = next.y - curr.y;
+    const l1 = Math.hypot(v1x, v1y) || 1;
+    const l2 = Math.hypot(v2x, v2y) || 1;
+    const u1x = v1x / l1;
+    const u1y = v1y / l1;
+    const u2x = v2x / l2;
+    const u2y = v2y / l2;
+    const dot = Math.max(-1, Math.min(1, u1x * u2x + u1y * u2y));
+    const angle = Math.acos(dot);
+    if (angle < 0.04 || angle > Math.PI - 0.04) {
+      corners.push(null);
+      continue;
     }
+    let r = radius;
+    let dist = r / Math.tan(angle / 2);
+    const maxDist = Math.min(l1, l2) * 0.9;
+    if (dist > maxDist) {
+      dist = maxDist;
+      r = dist * Math.tan(angle / 2);
+    }
+    corners.push({ curr, u1x, u1y, u2x, u2y, angle, r, dist, l1, l2 });
   }
-  return new THREE.Vector3(hwBase, yBase, z);
+
+  for (let i = 0; i < corners.length - 1; i++) {
+    const a = corners[i];
+    const b = corners[i + 1];
+    if (!a || !b) continue;
+    const shared = a.l2;
+    if (a.dist + b.dist <= shared * 0.96) continue;
+    const scale = (shared * 0.96) / (a.dist + b.dist);
+    a.dist *= scale;
+    b.dist *= scale;
+    a.r = a.dist * Math.tan(a.angle / 2);
+    b.r = b.dist * Math.tan(b.angle / 2);
+  }
+
+  const out = [{ x: points[0].x, y: points[0].y }];
+  for (let i = 0; i < corners.length; i++) {
+    const corner = corners[i];
+    const curr = points[i + 1];
+    if (!corner) {
+      out.push({ x: curr.x, y: curr.y });
+      continue;
+    }
+    const { u1x, u1y, u2x, u2y, angle, r, dist } = corner;
+    const start = { x: curr.x + u1x * dist, y: curr.y + u1y * dist };
+    const end = { x: curr.x + u2x * dist, y: curr.y + u2y * dist };
+    const bisx = u1x + u2x;
+    const bisy = u1y + u2y;
+    const bisLen = Math.hypot(bisx, bisy) || 1;
+    const cx = curr.x + (bisx / bisLen) * (r / Math.sin(angle / 2));
+    const cy = curr.y + (bisy / bisLen) * (r / Math.sin(angle / 2));
+    const a0 = Math.atan2(start.y - cy, start.x - cx);
+    const a1 = Math.atan2(end.y - cy, end.x - cx);
+    let sweep = a1 - a0;
+    while (sweep <= -Math.PI) sweep += Math.PI * 2;
+    while (sweep > Math.PI) sweep -= Math.PI * 2;
+    out.push(start);
+    for (let s = 1; s < segs; s++) {
+      const a = a0 + sweep * (s / segs);
+      out.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r });
+    }
+    out.push(end);
+  }
+  const last = points[points.length - 1];
+  out.push({ x: last.x, y: last.y });
+  return out;
+}
+
+function offsetOpenProfile(points, inset) {
+  if (inset <= 0) return points.map((point) => ({ x: point.x, y: point.y }));
+  const cy = (SHELL_Y_BASE + SHELL_Y_ROOF) / 2;
+  return points.map((point, i) => {
+    const prev = points[Math.max(0, i - 1)];
+    const next = points[Math.min(points.length - 1, i + 1)];
+    let tx = next.x - prev.x;
+    let ty = next.y - prev.y;
+    const len = Math.hypot(tx, ty) || 1;
+    tx /= len;
+    ty /= len;
+    let nx = ty;
+    let ny = -tx;
+    if (nx * point.x + ny * (point.y - cy) < 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+    return { x: point.x - nx * inset, y: point.y - ny * inset };
+  });
+}
+
+function camperShellProfile(inset = 0) {
+  const hwBase = shellBaseHalfWidth(0);
+  const hwRoof = shellHalfWidthAtY(0, SHELL_Y_ROOF);
+  const sharp = [
+    { x: -hwBase, y: SHELL_Y_BASE },
+    { x: -hwBase, y: SHELL_Y_RAIL },
+    { x: -hwRoof, y: SHELL_Y_ROOF },
+    { x: hwRoof, y: SHELL_Y_ROOF },
+    { x: hwBase, y: SHELL_Y_RAIL },
+    { x: hwBase, y: SHELL_Y_BASE },
+  ];
+  const insetSharp = offsetOpenProfile(sharp, inset);
+  const padded = [insetSharp[insetSharp.length - 1], ...insetSharp, insetSharp[0]];
+  const roundedPadded = filletOpenPolyline(padded, SHELL_SEAM_RADIUS, SHELL_CORNER_SEGS);
+  return roundedPadded.slice(1, -1);
+}
+
+function camperShellStationPoint(profilePoint, station) {
+  const r = SHELL_SEAM_RADIUS;
+  if (station.kind === 'mid') {
+    const zFront = shellFrontZ(profilePoint.y) - r;
+    const zRear = shellRearZ(profilePoint.y) + r;
+    return {
+      x: profilePoint.x,
+      y: profilePoint.y,
+      z: zFront + station.t * (zRear - zFront),
+    };
+  }
+  const inset = r * Math.sin(station.a);
+  const dist = r * Math.cos(station.a);
+  const insetProfile = station.insetProfile;
+  const point = insetProfile[station.index];
+  const z = station.kind === 'front'
+    ? shellFrontZ(point.y) - dist
+    : shellRearZ(point.y) + dist;
+  return { x: point.x, y: point.y, z };
 }
 
 function createCamperShellGeometry() {
-  const nz = 36;
-  const nu = 36;
+  const fullProfile = camperShellProfile(0);
   const positions = [];
   const indices = [];
   const grid = [];
+  const stations = [];
+  const nFillet = SHELL_FILLET_SEGS;
+  const nMid = 28;
 
-  for (let i = 0; i <= nz; i++) {
-    const t = i / nz;
-    const zMid = shellZAt((SHELL_Y_BASE + SHELL_Y_ROOF) / 2, t);
+  for (let k = 0; k <= nFillet; k++) {
+    const a = (1 - k / nFillet) * Math.PI * 0.5;
+    stations.push({
+      kind: 'front',
+      a,
+      insetProfile: camperShellProfile(SHELL_SEAM_RADIUS * Math.sin(a)),
+    });
+  }
+  for (let i = 1; i < nMid; i++) {
+    stations.push({ kind: 'mid', t: i / nMid });
+  }
+  for (let k = 0; k <= nFillet; k++) {
+    const a = (k / nFillet) * Math.PI * 0.5;
+    stations.push({
+      kind: 'rear',
+      a,
+      insetProfile: camperShellProfile(SHELL_SEAM_RADIUS * Math.sin(a)),
+    });
+  }
+
+  for (let i = 0; i < stations.length; i++) {
+    const station = stations[i];
     grid[i] = [];
-    for (let j = 0; j <= nu; j++) {
-      const p = camperShellPoint(j / nu, zMid);
+    for (let j = 0; j < fullProfile.length; j++) {
+      const source = station.kind === 'mid' ? fullProfile[j] : station.insetProfile[j];
+      const p = camperShellStationPoint(source, { ...station, index: j });
       grid[i][j] = positions.length / 3;
-      positions.push(p.x, p.y, shellZAt(p.y, t));
+      positions.push(p.x, p.y, p.z);
     }
   }
 
-  for (let i = 0; i < nz; i++) {
+  const nu = fullProfile.length - 1;
+  for (let i = 0; i < stations.length - 1; i++) {
     for (let j = 0; j < nu; j++) {
       const a = grid[i][j];
       const b = grid[i][j + 1];
@@ -684,26 +880,25 @@ function createCamperShellGeometry() {
 }
 
 function createCamperShellCapGeometry(faceRear) {
-  const nu = 36;
-  const t = faceRear ? 1 : 0;
-  const zMid = shellZAt((SHELL_Y_BASE + SHELL_Y_ROOF) / 2, t);
+  const profile = camperShellProfile(SHELL_SEAM_RADIUS);
   const positions = [];
   const indices = [];
   const ring = [];
-  for (let j = 0; j <= nu; j++) {
-    const p = camperShellPoint(j / nu, zMid);
+  for (let j = 0; j < profile.length; j++) {
+    const p = profile[j];
     ring.push(positions.length / 3);
-    positions.push(p.x, p.y, shellZAt(p.y, t));
+    positions.push(p.x, p.y, faceRear ? shellRearZ(p.y) : shellFrontZ(p.y));
   }
   const centerY = (SHELL_Y_BASE + SHELL_Y_ROOF) / 2;
   const center = positions.length / 3;
-  positions.push(0, centerY, shellZAt(centerY, t));
-  for (let j = 0; j < nu; j++) {
+  positions.push(0, centerY, faceRear ? shellRearZ(centerY) : shellFrontZ(centerY));
+  const last = profile.length - 1;
+  for (let j = 0; j < last; j++) {
     if (faceRear) indices.push(center, ring[j], ring[j + 1]);
     else indices.push(center, ring[j + 1], ring[j]);
   }
-  if (faceRear) indices.push(center, ring[nu], ring[0]);
-  else indices.push(center, ring[0], ring[nu]);
+  if (faceRear) indices.push(center, ring[last], ring[0]);
+  else indices.push(center, ring[0], ring[last]);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setIndex(indices);
@@ -990,9 +1185,7 @@ function prepareTundraModel(model) {
         mat.metalness = 0.88;
         mat.roughness = 0.28;
       } else if (name.includes('chrome') || name.includes('mattemetal')) {
-        mat.color.copy(CHROME);
-        mat.metalness = 1;
-        mat.roughness = Math.min(mat.roughness ?? 0.2, 0.18);
+        applyChromeFinish(mat);
       } else if (name.includes('brakedisk')) {
         mat.metalness = 0.7;
         mat.roughness = 0.42;
@@ -1113,12 +1306,431 @@ function loadTundraModel({ assetBase = '.', dracoPath = './vendor/draco/' } = {}
   });
 }
 
+const OVERLAND_RIM_SCALE = 1.02;
+const OVERLAND_TIRE_WIDTH_SCALE = 1.02;
+const OVERLAND_TIRE_RADIUS_SCALE = 1.02 * 1.02;
+const OVERLAND_LIFT_RATIO = 0.04;
+const OVERLAND_WHEEL_MESHES = ['Tire', 'Wheel_1', 'Wheel_2', 'Wheel_3'];
+const OVERLAND_ACCESSORY_NAMES = new Set([
+  'TRD_Exhaust',
+  'Tonneau_Cover',
+  'Camper_Shell',
+  'Toyota_Grille_Emblem',
+  'V8_Grille_Badge',
+  'TRD_Bed_Decal',
+  'T3_Bed_Decal',
+  'T3_Grille_Badge',
+]);
+
+function meshWorldPoint(mesh, x, y, z, target) {
+  target.set(x, y, z);
+  return mesh.localToWorld(target);
+}
+
+function collectWheelCenters(tire) {
+  const clusters = {
+    fl: { min: new THREE.Vector3(Infinity, Infinity, Infinity), max: new THREE.Vector3(-Infinity, -Infinity, -Infinity) },
+    fr: { min: new THREE.Vector3(Infinity, Infinity, Infinity), max: new THREE.Vector3(-Infinity, -Infinity, -Infinity) },
+    rl: { min: new THREE.Vector3(Infinity, Infinity, Infinity), max: new THREE.Vector3(-Infinity, -Infinity, -Infinity) },
+    rr: { min: new THREE.Vector3(Infinity, Infinity, Infinity), max: new THREE.Vector3(-Infinity, -Infinity, -Infinity) },
+  };
+  const pos = tire.geometry.attributes.position;
+  const point = new THREE.Vector3();
+  tire.updateMatrixWorld(true);
+  for (let i = 0; i < pos.count; i++) {
+    meshWorldPoint(tire, pos.getX(i), pos.getY(i), pos.getZ(i), point);
+    const key = `${point.x >= 0 ? 'r' : 'l'}${point.z >= 0 ? 'f' : 'r'}`;
+    const cluster = clusters[key === 'rf' ? 'fr' : key === 'rr' ? 'rr' : key === 'lf' ? 'fl' : 'rl'];
+    cluster.min.min(point);
+    cluster.max.max(point);
+  }
+  return Object.values(clusters).map((cluster) => ({
+    center: cluster.min.clone().add(cluster.max).multiplyScalar(0.5),
+    radius: (cluster.max.y - cluster.min.y) / 2,
+    minY: cluster.min.y,
+  }));
+}
+
+function nearestWheel(wheels, point) {
+  let best = wheels[0];
+  let bestDist = Infinity;
+  for (const wheel of wheels) {
+    const dx = point.x - wheel.center.x;
+    const dz = point.z - wheel.center.z;
+    const dist = dx * dx + dz * dz;
+    if (dist < bestDist) {
+      best = wheel;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
+
+function scaledWheelGeometry(mesh, wheels, radialScale, widthScale) {
+  const geometry = mesh.geometry.clone();
+  const pos = geometry.attributes.position;
+  const world = new THREE.Vector3();
+  const local = new THREE.Vector3();
+  mesh.updateMatrixWorld(true);
+  const inverse = mesh.matrixWorld.clone().invert();
+  for (let i = 0; i < pos.count; i++) {
+    meshWorldPoint(mesh, pos.getX(i), pos.getY(i), pos.getZ(i), world);
+    const wheel = nearestWheel(wheels, world);
+    world.sub(wheel.center);
+    world.x *= widthScale;
+    world.y *= radialScale;
+    world.z *= radialScale;
+    world.add(wheel.center);
+    world.y += wheel.radius * (OVERLAND_TIRE_RADIUS_SCALE - 1);
+    local.copy(world).applyMatrix4(inverse);
+    pos.setXYZ(i, local.x, local.y, local.z);
+  }
+  pos.needsUpdate = true;
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+function modelHeight(model) {
+  const box = new THREE.Box3();
+  model.updateMatrixWorld(true);
+  model.traverse((obj) => {
+    if (!obj.isMesh || !obj.visible) return;
+    let parent = obj.parent;
+    while (parent) {
+      if (!parent.visible) return;
+      parent = parent.parent;
+    }
+    box.expandByObject(obj);
+  });
+  return box.max.y - box.min.y;
+}
+
+function overlandCache(scene) {
+  if (scene.userData.overlandStance) return scene.userData.overlandStance;
+  const tire = scene.getObjectByName('Tire');
+  if (!tire || !tire.parent) return null;
+  const root = tire.parent;
+  const geometries = {};
+  for (const name of OVERLAND_WHEEL_MESHES) {
+    const mesh = scene.getObjectByName(name);
+    if (mesh && mesh.geometry) geometries[name] = mesh.geometry;
+  }
+  scene.userData.overlandStance = {
+    root,
+    wheels: collectWheelCenters(tire),
+    lift: modelHeight(root) * OVERLAND_LIFT_RATIO,
+    geometries,
+    scaled: {},
+    positions: new Map(),
+    applied: false,
+  };
+  return scene.userData.overlandStance;
+}
+
+function rememberLiftTarget(cache, obj) {
+  if (!cache.positions.has(obj.uuid)) cache.positions.set(obj.uuid, obj.position.y);
+}
+
+function restoreOverlandStance(scene, cache) {
+  for (const name of OVERLAND_WHEEL_MESHES) {
+    const mesh = scene.getObjectByName(name);
+    if (mesh && cache.geometries[name]) mesh.geometry = cache.geometries[name];
+    if (cache.scaled[name]) {
+      cache.scaled[name].dispose();
+      delete cache.scaled[name];
+    }
+  }
+  const restoreY = (obj) => {
+    if (cache.positions.has(obj.uuid)) obj.position.y = cache.positions.get(obj.uuid);
+  };
+  cache.root.children.forEach(restoreY);
+  scene.children.forEach((obj) => {
+    if (OVERLAND_ACCESSORY_NAMES.has(obj.name)) restoreY(obj);
+  });
+  cache.applied = false;
+}
+
+function applyOverlandStance(scene, enabled) {
+  const cache = overlandCache(scene);
+  if (!cache) return;
+  restoreOverlandStance(scene, cache);
+  if (!enabled) return;
+
+  for (const name of OVERLAND_WHEEL_MESHES) {
+    const mesh = scene.getObjectByName(name);
+    if (!mesh || !cache.geometries[name]) continue;
+    mesh.geometry = cache.geometries[name];
+    const isTire = name === 'Tire';
+    const scaled = scaledWheelGeometry(
+      mesh,
+      cache.wheels,
+      isTire ? OVERLAND_TIRE_RADIUS_SCALE : OVERLAND_RIM_SCALE,
+      isTire ? OVERLAND_TIRE_WIDTH_SCALE : OVERLAND_RIM_SCALE
+    );
+    cache.scaled[name] = scaled;
+    mesh.geometry = scaled;
+  }
+  plantOverlandTires(scene, cache);
+
+  const lift = (obj) => {
+    rememberLiftTarget(cache, obj);
+    obj.position.y = cache.positions.get(obj.uuid) + cache.lift;
+  };
+  cache.root.children.forEach((obj) => {
+    if (obj.name === 'Wheel' || obj.name === 'Tire') return;
+    lift(obj);
+  });
+  scene.children.forEach((obj) => {
+    if (OVERLAND_ACCESSORY_NAMES.has(obj.name)) lift(obj);
+  });
+  cache.applied = true;
+}
+
+function meshMinY(mesh) {
+  mesh.updateMatrixWorld(true);
+  const pos = mesh.geometry.attributes.position;
+  const point = new THREE.Vector3();
+  let minY = Infinity;
+  for (let i = 0; i < pos.count; i++) {
+    meshWorldPoint(mesh, pos.getX(i), pos.getY(i), pos.getZ(i), point);
+    if (point.y < minY) minY = point.y;
+  }
+  return minY;
+}
+
+function shiftMeshWorldY(mesh, dy) {
+  const pos = mesh.geometry.attributes.position;
+  const world = new THREE.Vector3();
+  const local = new THREE.Vector3();
+  mesh.updateMatrixWorld(true);
+  const inverse = mesh.matrixWorld.clone().invert();
+  for (let i = 0; i < pos.count; i++) {
+    meshWorldPoint(mesh, pos.getX(i), pos.getY(i), pos.getZ(i), world);
+    world.y += dy;
+    local.copy(world).applyMatrix4(inverse);
+    pos.setXYZ(i, local.x, local.y, local.z);
+  }
+  pos.needsUpdate = true;
+  mesh.geometry.computeBoundingBox();
+  mesh.geometry.computeBoundingSphere();
+}
+
+function plantOverlandTires(scene, cache) {
+  const tire = scene.getObjectByName('Tire');
+  if (!tire) return;
+  const stockMinY = Math.min(...cache.wheels.map((wheel) => wheel.minY));
+  const dy = stockMinY - meshMinY(tire);
+  if (Math.abs(dy) < 1e-5) return;
+  for (const name of OVERLAND_WHEEL_MESHES) {
+    const mesh = scene.getObjectByName(name);
+    if (!mesh || !cache.scaled[name]) continue;
+    shiftMeshWorldY(mesh, dy);
+  }
+}
+
+const FENDER_FLARE_MESHES = ['L_Fender', 'R_Fender', 'L_Quarter_Panel_1', 'R_Quarter_Panel_1'];
+const OVERLAND_BLACK_BUMPERS = ['Front_Bumper', 'Rear_Bumper_1', 'Rear_Bumper_2'];
+const FLARE_ANGLE_BINS = 48;
+
+function meshWorldXYZ(mesh, x, y, z) {
+  const e = mesh.matrixWorld.elements;
+  return [
+    e[0] * x + e[4] * y + e[8] * z + e[12],
+    e[1] * x + e[5] * y + e[9] * z + e[13],
+    e[2] * x + e[6] * y + e[10] * z + e[14],
+  ];
+}
+
+function flareAngleBin(angle) {
+  return Math.min(FLARE_ANGLE_BINS - 1, Math.max(0, Math.floor(((angle + Math.PI) / (Math.PI * 2)) * FLARE_ANGLE_BINS)));
+}
+
+function buildFlareSeam(faces, wheel) {
+  const seam = new Array(FLARE_ANGLE_BINS).fill(null);
+  const peakX = new Array(FLARE_ANGLE_BINS).fill(0);
+  for (let bin = 0; bin < FLARE_ANGLE_BINS; bin++) {
+    const start = -Math.PI + bin * ((Math.PI * 2) / FLARE_ANGLE_BINS);
+    const end = start + (Math.PI * 2) / FLARE_ANGLE_BINS;
+    const samples = faces.filter((face) => face.ang >= start && face.ang < end && face.r >= 0.4 && face.r <= 0.78 && face.absX > 0.8);
+    if (samples.length < 4) continue;
+    let peak = 0;
+    let peakR = 0.5;
+    for (let radius = 0.42; radius <= 0.62; radius += 0.015) {
+      let maxAbsX = 0;
+      for (const sample of samples) {
+        if (sample.r >= radius && sample.r < radius + 0.03 && sample.absX > maxAbsX) maxAbsX = sample.absX;
+      }
+      if (maxAbsX > peak) {
+        peak = maxAbsX;
+        peakR = radius;
+      }
+    }
+    peakX[bin] = peak;
+    if (peak < 0.9) {
+      seam[bin] = peakR + 0.07;
+      continue;
+    }
+    let seamR = peakR + 0.11;
+    for (let radius = peakR + 0.03; radius <= 0.74; radius += 0.015) {
+      let maxAbsX = 0;
+      let count = 0;
+      for (const sample of samples) {
+        if (sample.r >= radius && sample.r < radius + 0.03) {
+          count += 1;
+          if (sample.absX > maxAbsX) maxAbsX = sample.absX;
+        }
+      }
+      if (count && peak - maxAbsX >= 0.014) {
+        seamR = radius + 0.012;
+        break;
+      }
+    }
+    seam[bin] = seamR;
+  }
+  for (let bin = 0; bin < FLARE_ANGLE_BINS; bin++) {
+    if (seam[bin] != null) continue;
+    let prev = null;
+    let next = null;
+    for (let step = 1; step < FLARE_ANGLE_BINS; step++) {
+      const value = seam[(bin - step + FLARE_ANGLE_BINS) % FLARE_ANGLE_BINS];
+      if (value != null) {
+        prev = value;
+        break;
+      }
+    }
+    for (let step = 1; step < FLARE_ANGLE_BINS; step++) {
+      const value = seam[(bin + step) % FLARE_ANGLE_BINS];
+      if (value != null) {
+        next = value;
+        break;
+      }
+    }
+    seam[bin] = prev != null && next != null ? (prev + next) / 2 : prev ?? next ?? 0.58;
+  }
+  return {
+    wheel,
+    peakX,
+    seam: seam.map((value, bin) => (seam[(bin - 1 + FLARE_ANGLE_BINS) % FLARE_ANGLE_BINS] + value + seam[(bin + 1) % FLARE_ANGLE_BINS]) / 3),
+  };
+}
+
+function isFlareFace(face, seamInfo) {
+  const bin = flareAngleBin(face.ang);
+  const peak = seamInfo.peakX[bin] || 0.93;
+  const onLip = face.absX >= Math.max(0.84, peak - 0.06) || (face.r <= seamInfo.wheel.radius + 0.11 && face.absX >= 0.78);
+  return face.r <= seamInfo.seam[bin] && face.r >= seamInfo.wheel.radius - 0.02 && onLip && face.absX >= 0.78;
+}
+
+function copyGeometryAttribute(src, order) {
+  const itemSize = src.itemSize;
+  const array = new src.array.constructor(order.length * itemSize);
+  for (let i = 0; i < order.length; i++) {
+    const srcIndex = order[i];
+    array[i * itemSize] = src.getX(srcIndex);
+    if (itemSize > 1) array[i * itemSize + 1] = src.getY(srcIndex);
+    if (itemSize > 2) array[i * itemSize + 2] = src.getZ(srcIndex);
+    if (itemSize > 3) array[i * itemSize + 3] = src.getW(srcIndex);
+  }
+  return new THREE.BufferAttribute(array, itemSize, src.normalized);
+}
+
+function splitFenderFlareMesh(mesh, wheels) {
+  if (!mesh || mesh.userData.flareSplit || !mesh.geometry) return;
+  mesh.updateMatrixWorld(true);
+  const source = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
+  const position = source.attributes.position;
+  const faces = [];
+  for (let i = 0; i < position.count; i += 3) {
+    const points = [0, 1, 2].map((offset) =>
+      meshWorldXYZ(mesh, position.getX(i + offset), position.getY(i + offset), position.getZ(i + offset))
+    );
+    const centroid = [
+      (points[0][0] + points[1][0] + points[2][0]) / 3,
+      (points[0][1] + points[1][1] + points[2][1]) / 3,
+      (points[0][2] + points[1][2] + points[2][2]) / 3,
+    ];
+    const wheel = nearestWheel(wheels, new THREE.Vector3(centroid[0], centroid[1], centroid[2]));
+    faces.push({
+      i,
+      wheel,
+      r: Math.hypot(centroid[1] - wheel.center.y, centroid[2] - wheel.center.z),
+      ang: Math.atan2(centroid[1] - wheel.center.y, centroid[2] - wheel.center.z),
+      absX: Math.abs(centroid[0]),
+    });
+  }
+  source.computeBoundingBox();
+  const meshCenter = source.boundingBox.getCenter(new THREE.Vector3());
+  mesh.localToWorld(meshCenter);
+  const seamInfo = buildFlareSeam(faces, nearestWheel(wheels, meshCenter));
+  const body = [];
+  const flare = [];
+  for (const face of faces) {
+    const target = isFlareFace(face, seamInfo) ? flare : body;
+    target.push(face.i, face.i + 1, face.i + 2);
+  }
+  const order = body.concat(flare);
+  const geometry = new THREE.BufferGeometry();
+  for (const name of Object.keys(source.attributes)) {
+    geometry.setAttribute(name, copyGeometryAttribute(source.attributes[name], order));
+  }
+  geometry.clearGroups();
+  geometry.addGroup(0, body.length, 0);
+  geometry.addGroup(body.length, flare.length, 1);
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  const bodyMat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+  const flareMat = bodyMat.clone();
+  flareMat.name = `${bodyMat.name || 'carpaint'}_flare`;
+  mesh.geometry = geometry;
+  mesh.material = [bodyMat, flareMat];
+  mesh.userData.flareSplit = true;
+}
+
+function prepareFenderFlares(scene) {
+  if (scene.userData.fenderFlaresReady) return;
+  const tire = scene.getObjectByName('Tire');
+  if (!tire) return;
+  const wheels = collectWheelCenters(tire);
+  for (const name of FENDER_FLARE_MESHES) {
+    splitFenderFlareMesh(scene.getObjectByName(name), wheels);
+  }
+  scene.userData.fenderFlaresReady = true;
+}
+
+function applyOverlandTrim(scene, enabled) {
+  for (const name of OVERLAND_BLACK_BUMPERS) {
+    const mesh = scene.getObjectByName(name);
+    if (!mesh || !mesh.material) continue;
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const mat of materials) {
+      if (!mat) continue;
+      if (enabled) applyMattePaintFinish(mat, PAINT_BLACK);
+      else if (name === 'Rear_Bumper_2') applyChromeFinish(mat);
+      mat.needsUpdate = true;
+    }
+  }
+  if (!enabled) return;
+  for (const name of FENDER_FLARE_MESHES) {
+    const mesh = scene.getObjectByName(name);
+    if (!mesh || !Array.isArray(mesh.material) || !mesh.material[1]) continue;
+    applyMattePaintFinish(mesh.material[1], PAINT_BLACK);
+    mesh.material[1].needsUpdate = true;
+  }
+}
+
 function applyTundraConfig(scene, configId = DEFAULT_CONFIG_ID, options) {
-  const setup = normalizeTruckSetup(configId, options);
+  applyOverlandStance(scene, false);
+  prepareFenderFlares(scene);
+  const setup = resolveEffectiveTruckSetup(configId, options);
   const config = resolveTundraConfig(setup.paintId);
   const opts = setup.options;
   const color = new THREE.Color(config.color);
-  const metallic = Boolean(config.metallic);
+  const metallic = Boolean(config.metallic) && !setup.matte;
+  const matte = Boolean(setup.matte);
+  const bedCapConfig = resolveTundraConfig(setup.bedCapPaintId);
+  const bedCapColor = new THREE.Color(bedCapConfig.color);
+  const bedCapMetallic = Boolean(bedCapConfig.metallic) && !matte;
   const showT3 = Boolean(opts.terminator);
   const showTonneau = opts.bed === 'tonneau';
   const showExhaust = showT3 || opts.trd;
@@ -1151,14 +1763,13 @@ function applyTundraConfig(scene, configId = DEFAULT_CONFIG_ID, options) {
     if (obj.name === 'Tonneau_Cover') {
       obj.visible = showTonneau;
       if (obj.material) {
-        applyPaintFinish(obj.material, color, metallic);
+        applyBodyPaintFinish(obj.material, color, metallic, matte);
         obj.material.needsUpdate = true;
       }
       return;
     }
     if (obj.name === 'Camper_Shell_Body' && obj.material) {
-      applyPaintFinish(obj.material, color, metallic);
-      obj.material.envMapIntensity = 1;
+      applyBodyPaintFinish(obj.material, bedCapColor, bedCapMetallic, matte);
       obj.material.needsUpdate = true;
       return;
     }
@@ -1168,14 +1779,16 @@ function applyTundraConfig(scene, configId = DEFAULT_CONFIG_ID, options) {
       if (!mat) continue;
       const name = (mat.name || '').toLowerCase();
       if (isBodyPaintName(name)) {
-        applyPaintFinish(mat, color, metallic);
+        applyBodyPaintFinish(mat, color, metallic, matte);
         mat.needsUpdate = true;
       } else if (name.includes('roof_glass')) {
-        applyRoofPaintFinish(mat, color, metallic);
+        applyRoofPaintFinish(mat, color, metallic, matte);
         mat.needsUpdate = true;
       }
     }
   });
+  applyOverlandTrim(scene, setup.custom === 'overland');
+  applyOverlandStance(scene, Boolean(setup.stance));
   return config;
 }
 
@@ -1202,9 +1815,12 @@ export {
   DEFAULT_CONFIG_ID,
   DEFAULT_TRUCK_OPTIONS,
   TUNDRA_CONFIGS,
+  CUSTOM_PACKAGES,
   resolvePaintId,
   resolveTundraConfig,
   resolveTruckOptions,
+  resolveCustomId,
+  resolveEffectiveTruckSetup,
   terminatorAllowed,
   normalizeTruckSetup,
   buildStudioEnvironment,

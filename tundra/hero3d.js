@@ -9,7 +9,7 @@ import {
   dressTundraScene,
   applyTundraConfig,
   normalizeTruckSetup,
-} from './tundra-kit.js';
+} from './tundra-kit.js?v=70';
 
 const PAINT_KEY = 'tundra.paint.v1';
 const OPTIONS_KEY = 'tundra.truck-options.v1';
