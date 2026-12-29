@@ -5,10 +5,15 @@ import { DRACOLoader } from './vendor/loaders/DRACOLoader.js';
 const MODEL_URL = './t3-tundra.glb';
 const T800_MODEL_URL = './t800-endoskeleton.glb';
 const T800_MODEL_NAME = 'T800_Endoskeleton';
+const M2_MODEL_URL = './m2hb-pedestal.glb';
+const M2_MODEL_NAME = 'M2HB_Pedestal';
 const DRACO_DECODER_PATH = './vendor/draco/';
 // Pickup-box inner floor sits near y=0.90; bed center is the midpoint of Pickup_Box.
 const T800_BED_POSITION = { x: 0, y: 0.902, z: -1.509 };
 const T800_BED_YAW = 30 * Math.PI / 180;
+const M2_BED_POSITION = { x: 0, y: 0.902, z: -1.509 };
+// Source model points the barrel along -X; yaw so the muzzle faces the tailgate.
+const M2_BED_YAW = -Math.PI / 2;
 
 const HIDDEN_UNDERBODY = /^(Engine|Air_Cleaner|Washer_Bottle|Engine_Fuse|Anti_Lock|AC_Compressor|Power_Brake|Master_Cylinder|Engine_Brain|Engine_Part_Battery|Alternator|Engine_Frame|Transmission|Rear_Drive_Shaft|Rear_Axle|R_Front_Knee|R_Axle|L_Front_Knee|L_Axle|Exhaust_System|Carrier_Assembly|Transfer_Case|Radiator)/i;
 
@@ -41,7 +46,7 @@ const TERMINATOR_PAINTS = new Set(['black', 'jade']);
 const BED_CHOICES = new Set(['open', 'tonneau', 'bedCap']);
 const CUSTOM_PACKAGES = {
   overland: { id: 'overland', bed: 'bedCap', bedCapPaintId: 'black', matte: true, stance: true },
-  freedom: { id: 'freedom', paintId: 'sand', bed: 'open', matte: true },
+  freedom: { id: 'freedom', bed: 'open', matte: true },
   tundranator: { id: 'tundranator', paintId: 'black', bed: 'open', matte: true },
 };
 
@@ -516,6 +521,131 @@ function createV8TailgateBadge(texture) {
   });
   mesh.rotation.y = Math.PI;
   return mesh;
+}
+
+const TOYOTA_TAILGATE_LETTERS = {
+  name: 'Toyota_Tailgate_Letters',
+  width: 1.08,
+  height: 0.198,
+  x: 0,
+  y: 0.978,
+  z: -2.4872,
+};
+const TOYOTA_TAILGATE_WHITE = [244, 245, 247];
+const TOYOTA_TAILGATE_DARK = [18, 19, 22];
+const LIGHT_TAILGATE_PAINTS = new Set(['white', 'metallic']);
+
+function toyotaTailgateLetterRgb(paintId, options, showT3Look) {
+  if (options && options.trd && !showT3Look) {
+    return TRD_DECAL_COLORS[resolveTrdDecalColor(options.trdColor)].fill;
+  }
+  return LIGHT_TAILGATE_PAINTS.has(resolvePaintId(paintId)) ? TOYOTA_TAILGATE_DARK : TOYOTA_TAILGATE_WHITE;
+}
+
+function createToyotaTailgateTexture(rgb) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 2048;
+  canvas.height = 384;
+  const ctx = canvas.getContext('2d');
+  const drawLetters = (target, scale = 1) => {
+    target.setTransform(scale, 0, 0, scale, 0, 0);
+    target.clearRect(0, 0, canvas.width, canvas.height);
+    target.fillStyle = `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+    target.textAlign = 'center';
+    target.textBaseline = 'middle';
+    target.font = '800 292px "Arial Black", "Helvetica Neue", Arial, sans-serif';
+    const letters = 'TOYOTA';
+    const spacing = 28;
+    const widths = [...letters].map((letter) => target.measureText(letter).width);
+    const total = widths.reduce((sum, width) => sum + width, 0) + spacing * (letters.length - 1);
+    let x = (canvas.width / scale - total) / 2;
+    const y = canvas.height / scale / 2 + 6;
+    for (let i = 0; i < letters.length; i++) {
+      target.fillText(letters[i], x + widths[i] / 2, y);
+      x += widths[i] + spacing;
+    }
+    target.setTransform(1, 0, 0, 1, 0, 0);
+  };
+
+  const probe = document.createElement('canvas');
+  probe.width = canvas.width;
+  probe.height = canvas.height;
+  const probeCtx = probe.getContext('2d');
+  drawLetters(probeCtx);
+  const pixels = probeCtx.getImageData(0, 0, probe.width, probe.height).data;
+  let minX = probe.width;
+  let minY = probe.height;
+  let maxX = 0;
+  let maxY = 0;
+  for (let y = 0; y < probe.height; y++) {
+    for (let x = 0; x < probe.width; x++) {
+      if (pixels[(y * probe.width + x) * 4 + 3] < 20) continue;
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
+    }
+  }
+  const glyphW = Math.max(1, maxX - minX + 1);
+  const glyphH = Math.max(1, maxY - minY + 1);
+  const scale = Math.min((canvas.width * 0.96) / glyphW, (canvas.height * 0.86) / glyphH);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.save();
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.scale(scale, scale);
+  ctx.drawImage(probe, -((minX + maxX + 1) / 2), -((minY + maxY + 1) / 2));
+  ctx.restore();
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.needsUpdate = true;
+  return prepareDecalTexture(texture);
+}
+
+function createToyotaTailgateLetters(texture) {
+  const geometry = new THREE.PlaneGeometry(TOYOTA_TAILGATE_LETTERS.width, TOYOTA_TAILGATE_LETTERS.height);
+  const material = new THREE.MeshStandardMaterial({
+    map: texture,
+    transparent: true,
+    depthWrite: false,
+    roughness: 0.62,
+    metalness: 0.04,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
+    side: THREE.FrontSide,
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = TOYOTA_TAILGATE_LETTERS.name;
+  mesh.position.set(TOYOTA_TAILGATE_LETTERS.x, TOYOTA_TAILGATE_LETTERS.y, TOYOTA_TAILGATE_LETTERS.z);
+  mesh.rotation.y = Math.PI;
+  return mesh;
+}
+
+function addToyotaTailgateLetters(scene) {
+  if (scene.getObjectByName(TOYOTA_TAILGATE_LETTERS.name)) return;
+  const rgb = TOYOTA_TAILGATE_WHITE;
+  const texture = createToyotaTailgateTexture(rgb);
+  scene.userData.toyotaTailgateTexture = texture;
+  scene.userData.toyotaTailgateColor = rgb.join(',');
+  scene.add(createToyotaTailgateLetters(texture));
+}
+
+function applyToyotaTailgateLetters(scene, paintId, options, showT3Look, visible) {
+  addToyotaTailgateLetters(scene);
+  const mesh = scene.getObjectByName(TOYOTA_TAILGATE_LETTERS.name);
+  if (!mesh || !mesh.material) return;
+  mesh.visible = Boolean(visible);
+  if (!mesh.visible) return;
+  const rgb = toyotaTailgateLetterRgb(paintId, options, showT3Look);
+  const key = rgb.join(',');
+  if (scene.userData.toyotaTailgateColor !== key) {
+    const texture = createToyotaTailgateTexture(rgb);
+    const previous = scene.userData.toyotaTailgateTexture;
+    mesh.material.map = texture;
+    mesh.material.needsUpdate = true;
+    if (previous) previous.dispose();
+    scene.userData.toyotaTailgateTexture = texture;
+    scene.userData.toyotaTailgateColor = key;
+  }
 }
 
 function tonneauQuarter(t) {
@@ -1393,6 +1523,68 @@ function applyT800Visibility(scene, visible) {
   if (figure) figure.visible = Boolean(visible);
 }
 
+function applyM2PedestalFinish(root) {
+  root.traverse((obj) => {
+    if (!obj.isMesh) return;
+    obj.castShadow = false;
+    obj.receiveShadow = false;
+    const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const mat of materials) {
+      if (!mat) continue;
+      mat.metalness = 0.74;
+      mat.roughness = 0.36;
+      mat.side = THREE.DoubleSide;
+      mat.needsUpdate = true;
+    }
+  });
+}
+
+function prepareM2Pedestal(root) {
+  const drop = [];
+  root.traverse((obj) => {
+    if (obj.name === 'Chris' || obj.name === 'Active_View' || obj.name === 'Active View') drop.push(obj);
+  });
+  for (const obj of drop) {
+    if (obj.parent) obj.parent.remove(obj);
+  }
+  applyM2PedestalFinish(root);
+  root.updateMatrixWorld(true);
+  const pedestal = root.getObjectByName('M25_Pedestal_Mount') || root;
+  const box = new THREE.Box3().setFromObject(pedestal);
+  const center = box.getCenter(new THREE.Vector3());
+  root.position.x -= center.x;
+  root.position.z -= center.z;
+  root.position.y -= box.min.y;
+  root.updateMatrixWorld(true);
+}
+
+function loadM2Pedestal({ assetBase = '.' } = {}) {
+  return new Promise((resolve, reject) => {
+    const loader = new GLTFLoader();
+    loader.load(
+      resolveAsset(assetBase, 'm2hb-pedestal.glb'),
+      (gltf) => {
+        const model = gltf.scene;
+        prepareM2Pedestal(model);
+        const mount = new THREE.Group();
+        mount.name = M2_MODEL_NAME;
+        mount.add(model);
+        mount.position.set(M2_BED_POSITION.x, M2_BED_POSITION.y, M2_BED_POSITION.z);
+        mount.rotation.y = M2_BED_YAW;
+        mount.visible = false;
+        resolve({ mount });
+      },
+      undefined,
+      reject
+    );
+  });
+}
+
+function applyM2PedestalVisibility(scene, visible) {
+  const mount = scene.getObjectByName(M2_MODEL_NAME);
+  if (mount) mount.visible = Boolean(visible);
+}
+
 const OVERLAND_RIM_SCALE = 1.08;
 const OVERLAND_TIRE_WIDTH_SCALE = 1.28;
 const OVERLAND_TIRE_RADIUS_SCALE = 1.16;
@@ -1408,7 +1600,143 @@ const OVERLAND_ACCESSORY_NAMES = new Set([
   'TRD_Bed_Decal',
   'T3_Bed_Decal',
   'T3_Grille_Badge',
+  'Toyota_Tailgate_Letters',
+  'Front_License_Plate',
+  'Rear_License_Plate',
+  'Windshield_Crack',
 ]);
+
+const WINDSHIELD_CRACK_NAME = 'Windshield_Crack';
+
+const LICENSE_PLATE_KEY = 'tundra.identity.v1';
+const LICENSE_PLATE_WIDTH = 0.286;
+const LICENSE_PLATE_HEIGHT = 0.122;
+const FRONT_LICENSE_PLATE = { x: 0, y: 0.745, z: 2.618 };
+const REAR_LICENSE_PLATE = { x: 0, y: 0.700, z: -2.509 };
+
+function normalizeLicensePlate(value) {
+  return String(value || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9 ]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 8);
+}
+
+function readSavedLicensePlate() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(LICENSE_PLATE_KEY) || 'null');
+    return normalizeLicensePlate(stored && stored.plate);
+  } catch (err) {
+    return '';
+  }
+}
+
+function createLicensePlateTexture(plate) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#111214';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.fillStyle = '#E8C547';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'italic 700 72px "Times New Roman", Times, serif';
+  ctx.fillText('California', canvas.width / 2, 92);
+
+  const text = normalizeLicensePlate(plate);
+  const plateFont = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace';
+  let size = text.length > 7 ? 156 : text.length > 6 ? 172 : 188;
+  ctx.font = `500 ${size}px ${plateFont}`;
+  while (size > 88 && ctx.measureText(text).width > 900) {
+    size -= 6;
+    ctx.font = `500 ${size}px ${plateFont}`;
+  }
+  ctx.fillText(text, canvas.width / 2, 292);
+
+  ctx.font = '700 36px Arial, sans-serif';
+  ctx.fillStyle = '#C9A227';
+  ctx.fillText('dmv.ca.gov', canvas.width / 2, 448);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function createLicensePlateMesh(name, placement, rear) {
+  const group = new THREE.Group();
+  group.name = name;
+  group.position.set(placement.x, placement.y, placement.z);
+  if (rear) group.rotation.y = Math.PI;
+
+  const frame = new THREE.Mesh(
+    new THREE.BoxGeometry(LICENSE_PLATE_WIDTH + 0.01, LICENSE_PLATE_HEIGHT + 0.01, 0.008),
+    new THREE.MeshStandardMaterial({
+      color: 0x1a1b1e,
+      roughness: 0.55,
+      metalness: 0.18,
+    })
+  );
+  frame.position.z = -0.003;
+  group.add(frame);
+
+  const plate = new THREE.Mesh(
+    new THREE.PlaneGeometry(LICENSE_PLATE_WIDTH, LICENSE_PLATE_HEIGHT),
+    new THREE.MeshStandardMaterial({
+      roughness: 0.42,
+      metalness: 0.06,
+    })
+  );
+  plate.name = `${name}_Face`;
+  plate.position.z = 0.002;
+  group.add(plate);
+  group.visible = false;
+  return group;
+}
+
+function ensureLicensePlates(scene) {
+  if (!scene.getObjectByName('Front_License_Plate')) {
+    scene.add(createLicensePlateMesh('Front_License_Plate', FRONT_LICENSE_PLATE, false));
+  }
+  if (!scene.getObjectByName('Rear_License_Plate')) {
+    scene.add(createLicensePlateMesh('Rear_License_Plate', REAR_LICENSE_PLATE, true));
+  }
+  const cache = scene.userData.overlandStance;
+  if (cache && cache.applied) {
+    ['Front_License_Plate', 'Rear_License_Plate'].forEach((name) => {
+      const obj = scene.getObjectByName(name);
+      if (!obj || cache.positions.has(obj.uuid)) return;
+      rememberLiftTarget(cache, obj);
+      obj.position.y = cache.positions.get(obj.uuid) + cache.lift;
+    });
+  }
+}
+
+function applyLicensePlate(scene, plate) {
+  if (!scene) return '';
+  const text = normalizeLicensePlate(plate);
+  ensureLicensePlates(scene);
+  const previous = scene.userData.licensePlateTexture;
+  const texture = text ? createLicensePlateTexture(text) : null;
+  ['Front_License_Plate', 'Rear_License_Plate'].forEach((name) => {
+    const group = scene.getObjectByName(name);
+    if (!group) return;
+    group.visible = Boolean(text);
+    const face = group.getObjectByName(`${name}_Face`);
+    if (face && face.material) {
+      face.material.map = texture;
+      face.material.needsUpdate = true;
+    }
+  });
+  if (previous && previous !== texture) previous.dispose();
+  scene.userData.licensePlateTexture = texture;
+  scene.userData.licensePlate = text;
+  return text;
+}
 
 function meshWorldPoint(mesh, x, y, z, target) {
   target.set(x, y, z);
@@ -2483,6 +2811,358 @@ function applyPassengerSnorkel(scene, enabled) {
   if (snorkel) snorkel.visible = Boolean(enabled);
 }
 
+function collectWindshieldPoints(mesh) {
+  mesh.updateWorldMatrix(true, false);
+  const pos = mesh.geometry.attributes.position;
+  const world = new THREE.Vector3();
+  const points = [];
+  for (let i = 0; i < pos.count; i++) {
+    meshWorldPoint(mesh, pos.getX(i), pos.getY(i), pos.getZ(i), world);
+    points.push(world.clone());
+  }
+  return points;
+}
+
+function nearestWindshieldOuterPoint(points, x, y) {
+  let best = null;
+  let bestScore = Infinity;
+  for (const point of points) {
+    const dx = point.x - x;
+    const dy = point.y - y;
+    const score = dx * dx + dy * dy - point.z * 0.00002;
+    if (score < bestScore) {
+      bestScore = score;
+      best = point;
+    }
+  }
+  return best;
+}
+
+function windshieldSurfacePoint(mesh, points, x, y) {
+  const raycaster = new THREE.Raycaster();
+  raycaster.set(new THREE.Vector3(x, y, 3.2), new THREE.Vector3(0, 0, -1));
+  const hit = raycaster.intersectObject(mesh, false)[0];
+  if (hit) return hit.point;
+  return nearestWindshieldOuterPoint(points, x, y);
+}
+
+function crackNoise(i, seed) {
+  const n = Math.sin(i * 12.9898 + seed * 78.233) * 43758.5453;
+  return n - Math.floor(n);
+}
+
+function buildWindshieldCrackPath(mesh, points, start, end, steps, seed, wobble) {
+  const path = [];
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const length = Math.hypot(dx, dy) || 1;
+  const nx = -dy / length;
+  const ny = dx / length;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const fade = Math.sin(t * Math.PI);
+    const jitter = (crackNoise(i, seed) - 0.5) * wobble * fade;
+    const hit = windshieldSurfacePoint(
+      mesh,
+      points,
+      THREE.MathUtils.lerp(start.x, end.x, t) + nx * jitter,
+      THREE.MathUtils.lerp(start.y, end.y, t) + ny * jitter
+    );
+    if (!hit) continue;
+    path.push(new THREE.Vector3(hit.x, hit.y, hit.z + 0.0045));
+  }
+  return path;
+}
+
+function createWindshieldCrackMesh(path, radius, color, opacity) {
+  if (path.length < 2) return null;
+  const curve = new THREE.CatmullRomCurve3(path, false, 'catmullrom', 0.12);
+  const geometry = new THREE.TubeGeometry(curve, Math.max(28, path.length * 3), radius, 5, false);
+  const material = new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.renderOrder = 5;
+  return mesh;
+}
+
+function addWindshieldCrack(scene) {
+  if (scene.getObjectByName(WINDSHIELD_CRACK_NAME)) return;
+  const windshield = scene.getObjectByName('Windshield');
+  if (!windshield || !windshield.geometry) return;
+  const samples = collectWindshieldPoints(windshield);
+  if (!samples.length) return;
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const point of samples) {
+    minX = Math.min(minX, point.x);
+    maxX = Math.max(maxX, point.x);
+    minY = Math.min(minY, point.y);
+    maxY = Math.max(maxY, point.y);
+  }
+
+  // Passenger side is -X. Crack runs from glass center to the upper passenger corner.
+  const start = { x: (minX + maxX) * 0.5, y: minY + (maxY - minY) * 0.52 };
+  let corner = null;
+  let cornerScore = -Infinity;
+  for (const point of samples) {
+    if (point.x > -0.35) continue;
+    const score = point.y * 1.6 - point.x;
+    if (score > cornerScore) {
+      cornerScore = score;
+      corner = point;
+    }
+  }
+  const end = corner
+    ? { x: corner.x + 0.012, y: corner.y - 0.004 }
+    : { x: minX + 0.04, y: maxY - 0.008 };
+  const group = new THREE.Group();
+  group.name = WINDSHIELD_CRACK_NAME;
+  group.visible = false;
+
+  const mainPath = buildWindshieldCrackPath(windshield, samples, start, end, 36, 1.7, 0.011);
+  const shade = createWindshieldCrackMesh(mainPath, 0.0036, 0x101614, 0.55);
+  const crack = createWindshieldCrackMesh(mainPath, 0.00205, 0xf7fbfc, 1);
+  if (shade) group.add(shade);
+  if (crack) group.add(crack);
+
+  const chips = [
+    { x: start.x - 0.055, y: start.y + 0.022 },
+    { x: start.x + 0.04, y: start.y - 0.03 },
+  ];
+  chips.forEach((chip, index) => {
+    const chipPath = buildWindshieldCrackPath(windshield, samples, start, chip, 7, 2.4 + index, 0.005);
+    const chipMesh = createWindshieldCrackMesh(chipPath, 0.0011, 0xe4ecef, 0.86);
+    if (chipMesh) group.add(chipMesh);
+  });
+
+  scene.add(group);
+}
+
+function applyWindshieldCrackVisibility(scene, visible) {
+  const crack = scene.getObjectByName(WINDSHIELD_CRACK_NAME);
+  if (crack) crack.visible = Boolean(visible);
+}
+
+const FREEDOM_SEAM_MESHES = new Set([
+  'Hood_1',
+  'L_Fender',
+  'R_Fender',
+  'Grille_2',
+  'L_Front_Door_1',
+  'R_Front_Door_1',
+  'L_Rear_Door_2',
+  'R_Rear_Door_2',
+  'L_Quarter_Panel_1',
+  'R_Quarter_Panel_1',
+  'Roof_1',
+  'Pickup_Box_1',
+  'Tailgate_1',
+  'Front_Bumper',
+  'Rear_Bumper_1',
+]);
+const FREEDOM_SEAM_CELL = 0.03;
+const FREEDOM_SEAM_MAX_DIST = 0.048;
+const FREEDOM_SEAM_SEARCH = 2;
+
+function collectFreedomSeamMeshes(scene) {
+  const meshes = [];
+  scene.traverse((obj) => {
+    if (obj.isMesh && FREEDOM_SEAM_MESHES.has(obj.name) && obj.geometry && obj.geometry.attributes.position) {
+      meshes.push(obj);
+    }
+  });
+  return meshes;
+}
+
+function freedomSeamHashKey(ix, iy, iz) {
+  return `${ix},${iy},${iz}`;
+}
+
+function bakeFreedomSeamDistances(scene) {
+  const meshes = collectFreedomSeamMeshes(scene);
+  scene.updateMatrixWorld(true);
+  const hash = new Map();
+  const world = new THREE.Vector3();
+  meshes.forEach((mesh, meshIndex) => {
+    const position = mesh.geometry.attributes.position;
+    for (let i = 0; i < position.count; i++) {
+      world.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
+      const key = freedomSeamHashKey(
+        Math.floor(world.x / FREEDOM_SEAM_CELL),
+        Math.floor(world.y / FREEDOM_SEAM_CELL),
+        Math.floor(world.z / FREEDOM_SEAM_CELL)
+      );
+      let bucket = hash.get(key);
+      if (!bucket) {
+        bucket = [];
+        hash.set(key, bucket);
+      }
+      bucket.push(world.x, world.y, world.z, meshIndex);
+    }
+  });
+
+  const maxDistSq = FREEDOM_SEAM_MAX_DIST * FREEDOM_SEAM_MAX_DIST;
+  meshes.forEach((mesh, meshIndex) => {
+    const position = mesh.geometry.attributes.position;
+    const seamDist = new Float32Array(position.count);
+    for (let i = 0; i < position.count; i++) {
+      world.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
+      const ix = Math.floor(world.x / FREEDOM_SEAM_CELL);
+      const iy = Math.floor(world.y / FREEDOM_SEAM_CELL);
+      const iz = Math.floor(world.z / FREEDOM_SEAM_CELL);
+      let best = maxDistSq;
+      for (let dx = -FREEDOM_SEAM_SEARCH; dx <= FREEDOM_SEAM_SEARCH; dx++) {
+        for (let dy = -FREEDOM_SEAM_SEARCH; dy <= FREEDOM_SEAM_SEARCH; dy++) {
+          for (let dz = -FREEDOM_SEAM_SEARCH; dz <= FREEDOM_SEAM_SEARCH; dz++) {
+            const bucket = hash.get(freedomSeamHashKey(ix + dx, iy + dy, iz + dz));
+            if (!bucket) continue;
+            for (let b = 0; b < bucket.length; b += 4) {
+              if (bucket[b + 3] === meshIndex) continue;
+              const ddx = bucket[b] - world.x;
+              const ddy = bucket[b + 1] - world.y;
+              const ddz = bucket[b + 2] - world.z;
+              const distSq = ddx * ddx + ddy * ddy + ddz * ddz;
+              if (distSq < best) best = distSq;
+            }
+          }
+        }
+      }
+      seamDist[i] = Math.sqrt(best);
+    }
+    mesh.geometry.setAttribute('seamDist', new THREE.BufferAttribute(seamDist, 1));
+  });
+}
+
+function patchFreedomSeamMaterial(mat) {
+  if (!mat || mat.userData.freedomSeamPatched) return;
+  mat.userData.freedomSeamPatched = true;
+  mat.userData.freedomWear = { value: 0 };
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uFreedomWear = mat.userData.freedomWear;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+attribute float seamDist;
+varying float vSeamDist;
+varying vec3 vWearWorldPos;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vSeamDist = seamDist;
+vWearWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform float uFreedomWear;
+varying float vSeamDist;
+varying vec3 vWearWorldPos;
+float freedomHash(vec3 p) {
+  p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
+  p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+float freedomNoise(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float n000 = freedomHash(i);
+  float n100 = freedomHash(i + vec3(1.0, 0.0, 0.0));
+  float n010 = freedomHash(i + vec3(0.0, 1.0, 0.0));
+  float n110 = freedomHash(i + vec3(1.0, 1.0, 0.0));
+  float n001 = freedomHash(i + vec3(0.0, 0.0, 1.0));
+  float n101 = freedomHash(i + vec3(1.0, 0.0, 1.0));
+  float n011 = freedomHash(i + vec3(0.0, 1.0, 1.0));
+  float n111 = freedomHash(i + vec3(1.0, 1.0, 1.0));
+  float nx00 = mix(n000, n100, f.x);
+  float nx10 = mix(n010, n110, f.x);
+  float nx01 = mix(n001, n101, f.x);
+  float nx11 = mix(n011, n111, f.x);
+  return mix(mix(nx00, nx10, f.y), mix(nx01, nx11, f.y), f.z);
+}
+float freedomFbm(vec3 p) {
+  return freedomNoise(p) * 0.57 + freedomNoise(p * 2.13) * 0.29 + freedomNoise(p * 4.27) * 0.14;
+}`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+float freedomSeam = 0.0;
+float freedomRust = 0.0;
+float freedomWear = 0.0;
+if (uFreedomWear > 0.001) {
+  float blotch = freedomFbm(vWearWorldPos * 8.5);
+  float speck = freedomFbm(vWearWorldPos * 36.0 + 7.3);
+  float drip = freedomFbm(vec3(vWearWorldPos.x * 18.0, vWearWorldPos.y * 6.5, vWearWorldPos.z * 18.0));
+  float low = smoothstep(1.42, 0.52, vWearWorldPos.y);
+  float seamBand = 1.0 - smoothstep(0.002, 0.028, vSeamDist);
+  float wearBand = 1.0 - smoothstep(0.004, 0.058, vSeamDist);
+  float rustPatch = smoothstep(0.38, 0.70, blotch * 0.62 + speck * 0.38);
+  float streak = smoothstep(0.36, 0.74, drip + low * 0.16);
+  freedomSeam = seamBand * uFreedomWear;
+  freedomRust = seamBand * rustPatch * (0.70 + 0.30 * streak) * (0.80 + 0.20 * low) * uFreedomWear;
+  freedomWear = wearBand * (0.50 + 0.50 * blotch) * (1.0 - freedomRust * 0.30) * uFreedomWear;
+  vec3 rustDark = vec3(0.17, 0.06, 0.03);
+  vec3 rustMid = vec3(0.52, 0.23, 0.08);
+  vec3 rustLite = vec3(0.68, 0.37, 0.16);
+  vec3 rustColor = mix(rustDark, rustMid, blotch);
+  rustColor = mix(rustColor, rustLite, speck * 0.5);
+  vec3 wornPaint = mix(diffuseColor.rgb, vec3(0.26, 0.21, 0.16), 0.58);
+  wornPaint *= 0.80 + blotch * 0.16;
+  diffuseColor.rgb = mix(diffuseColor.rgb, wornPaint, clamp(freedomWear, 0.0, 0.92));
+  diffuseColor.rgb = mix(diffuseColor.rgb, rustColor, clamp(freedomRust * 1.08, 0.0, 0.96));
+  diffuseColor.rgb *= 1.0 - freedomSeam * 0.22;
+}`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+roughnessFactor = mix(roughnessFactor, 0.94, max(freedomWear, freedomRust));
+roughnessFactor = mix(roughnessFactor, 0.9, freedomSeam * 0.35);`
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+metalnessFactor = mix(metalnessFactor, 0.06, freedomRust);
+metalnessFactor = mix(metalnessFactor, 0.04, freedomWear * 0.7);`
+      );
+  };
+  mat.customProgramCacheKey = () => 'freedom-seam-wear';
+  mat.needsUpdate = true;
+}
+
+function prepareFreedomSeamWear(scene) {
+  if (scene.userData.freedomSeamReady) return;
+  bakeFreedomSeamDistances(scene);
+  for (const mesh of collectFreedomSeamMeshes(scene)) {
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const mat of materials) patchFreedomSeamMaterial(mat);
+  }
+  scene.userData.freedomSeamReady = true;
+}
+
+function applyFreedomSeamWear(scene, enabled) {
+  prepareFreedomSeamWear(scene);
+  const value = enabled ? 1 : 0;
+  for (const mesh of collectFreedomSeamMeshes(scene)) {
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const mat of materials) {
+      if (mat && mat.userData.freedomWear) mat.userData.freedomWear.value = value;
+    }
+  }
+}
+
 function applyTundraConfig(scene, configId = DEFAULT_CONFIG_ID, options) {
   applyOverlandStance(scene, false);
   prepareFenderFlares(scene);
@@ -2502,6 +3182,7 @@ function applyTundraConfig(scene, configId = DEFAULT_CONFIG_ID, options) {
   const showExhaust = showT3 || opts.trd;
   const showTrdDecals = opts.trd && !showT3Look;
   applyTrdDecalColor(scene, opts.trdColor);
+  applyToyotaTailgateLetters(scene, setup.paintId, opts, showT3Look, setup.custom === 'freedom');
   scene.traverse((obj) => {
     if (obj.name === 'T3_Bed_Decal' || obj.name === 'T3_Grille_Badge') {
       obj.visible = showT3Look;
@@ -2561,6 +3242,9 @@ function applyTundraConfig(scene, configId = DEFAULT_CONFIG_ID, options) {
   applyDriverHeadlampTint(scene, setup.custom === 'tundranator');
   applyFrontCornerLights(scene, setup.custom === 'tundranator');
   applyT800Visibility(scene, setup.custom === 'tundranator');
+  applyM2PedestalVisibility(scene, setup.custom === 'freedom');
+  applyFreedomSeamWear(scene, setup.custom === 'freedom');
+  applyWindshieldCrackVisibility(scene, setup.custom === 'freedom');
   applyOverlandStance(scene, Boolean(setup.stance));
   return config;
 }
@@ -2571,6 +3255,8 @@ function dressTundraScene(scene, assetBase = '.') {
   addCamperShell(scene);
   addHoodPodLights(scene);
   addPassengerSnorkel(scene);
+  addWindshieldCrack(scene);
+  addToyotaTailgateLetters(scene);
   return new Promise((resolve) => {
     let pending = 4;
     const done = () => {
@@ -2588,6 +3274,8 @@ export {
   MODEL_URL,
   T800_MODEL_URL,
   T800_MODEL_NAME,
+  M2_MODEL_URL,
+  M2_MODEL_NAME,
   DRACO_DECODER_PATH,
   DEFAULT_CONFIG_ID,
   DEFAULT_TRUCK_OPTIONS,
@@ -2609,6 +3297,10 @@ export {
   addFactoryGrilleBadges,
   loadTundraModel,
   loadT800Endoskeleton,
+  loadM2Pedestal,
   dressTundraScene,
   applyTundraConfig,
+  applyLicensePlate,
+  normalizeLicensePlate,
+  readSavedLicensePlate,
 };

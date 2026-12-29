@@ -7,10 +7,13 @@ import {
   buildStudioEnvironment,
   loadTundraModel,
   loadT800Endoskeleton,
+  loadM2Pedestal,
   dressTundraScene,
   applyTundraConfig,
+  applyLicensePlate,
+  readSavedLicensePlate,
   normalizeTruckSetup,
-} from './tundra-kit.js?v=112';
+} from './tundra-kit.js?v=123';
 
 const PAINT_KEY = 'tundra.paint.v1';
 const OPTIONS_KEY = 'tundra.truck-options.v1';
@@ -124,6 +127,7 @@ class TundraHero3D {
     const savedSetup = readSavedSetup();
     this.configId = savedSetup.paintId;
     this.options = savedSetup.options;
+    this.plate = readSavedLicensePlate();
 
     document.addEventListener('visibilitychange', () => this.syncLoop());
     if (this.reduceMotion.addEventListener) {
@@ -284,8 +288,10 @@ class TundraHero3D {
       .then(({ model }) => {
         this.model = model;
         this.scene.add(model);
+        this.applyPlate(this.plate);
         dressTundraScene(this.scene, '.').then(() => {
           this.applyConfig(this.configId);
+          this.applyPlate(this.plate);
           this.renderOnce();
         });
         this.applyConfig(this.configId);
@@ -306,6 +312,16 @@ class TundraHero3D {
           })
           .catch((err) => {
             console.warn('TundraHero3D T-800 model failed to load:', err);
+          });
+        loadM2Pedestal({ assetBase: '.' })
+          .then(({ mount }) => {
+            if (!this.scene) return;
+            this.scene.add(mount);
+            this.applyConfig(this.configId);
+            this.renderOnce();
+          })
+          .catch((err) => {
+            console.warn('TundraHero3D M2 pedestal model failed to load:', err);
           });
       })
       .catch((err) => {
@@ -432,13 +448,37 @@ class TundraHero3D {
     this.renderer.setSize(w, h, false);
   }
 
+  syncPackageFraming(custom) {
+    if (!this.camera || !this.controls || !this.defaultDistance) return;
+    if (this.framedCustom === custom) return;
+    this.framedCustom = custom;
+    if (custom === 'freedom') {
+      this.controls.maxDistance = this.defaultDistance * 1.4;
+      this.controls.target.set(0.0, 0.78, -0.12);
+      this.camera.position.set(5.25, 1.92, 6.25);
+    } else {
+      this.controls.maxDistance = this.defaultDistance * 1.16;
+      this.controls.target.set(0.0, 0.50, 0.05);
+      this.camera.position.set(4.75, 1.58, 5.65);
+    }
+    this.controls.update();
+  }
+
   applyConfig(configId, options) {
     const setup = normalizeTruckSetup(configId, options || this.options);
     this.configId = setup.paintId;
     this.options = setup.options;
     if (this.scene) applyTundraConfig(this.scene, this.configId, this.options);
+    this.syncPackageFraming(setup.options.custom);
     this.renderOnce();
     return this.configId;
+  }
+
+  applyPlate(plate) {
+    this.plate = plate || '';
+    if (this.scene) applyLicensePlate(this.scene, this.plate);
+    this.renderOnce();
+    return this.plate;
   }
 
   renderOnce() {

@@ -28,7 +28,7 @@
       }
     }
     </script>
-    <script type="module" src="./hero3d.js?v=112"></script>
+    <script type="module" src="./hero3d.js?v=123"></script>
     <style>
         :root {
             color-scheme: dark;
@@ -371,7 +371,8 @@
             pointer-events: none;
         }
         .hero-copy { position: absolute; left: 16px; right: 16px; bottom: 14px; pointer-events: none; }
-        .eyebrow {
+        .eyebrow,
+        .hero-name {
             margin: 0;
             font-size: 11px;
             font-weight: 700;
@@ -379,6 +380,19 @@
             text-transform: uppercase;
             color: rgba(255, 255, 255, 0.7);
         }
+        .hero-name {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            width: fit-content;
+            max-width: 100%;
+            padding: 0;
+            border: 0;
+            background: none;
+            text-align: left;
+            pointer-events: auto;
+        }
+        .hero-name svg { width: 12px; height: 12px; color: rgba(255,255,255,0.55); flex: none; }
         .hero-odo {
             display: inline-flex;
             align-items: baseline;
@@ -735,6 +749,17 @@
         .pstats strong { display: block; font-size: 18px; font-weight: 800; letter-spacing: -0.03em; }
         .pstats span { display: block; font-size: 12px; color: var(--muted); margin-top: 1px; }
         .bio h2 { margin: 12px 0 0; font-size: 15px; font-weight: 700; }
+        .bio-name {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 0;
+            border: 0;
+            background: none;
+            font: inherit;
+            color: inherit;
+        }
+        .bio-name svg { width: 13px; height: 13px; color: var(--muted); flex: none; }
         .bio p { margin: 4px 0 0; font-size: 14px; line-height: 1.45; color: #D1D1D6; }
         .bio p.cat { margin-top: 2px; color: var(--muted); font-size: 13px; }
         .highlights { display: flex; gap: 16px; overflow-x: auto; margin: 6px -16px 0; padding: 8px 16px 4px; scrollbar-width: none; }
@@ -997,8 +1022,12 @@
     const STORE_KEY = "tundra.service.v1";
     const ENTRIES_KEY = "tundra.entries.v1";
     const ODO_KEY = "tundra.odometer.v1";
+    const IDENTITY_KEY = "tundra.identity.v1";
     const PAINT_KEY = "tundra.paint.v1";
     const OPTIONS_KEY = "tundra.truck-options.v1";
+    const DEFAULT_TRUCK_YEAR = "2003";
+    const DEFAULT_TRUCK_NAME = "Toyota Tundra T3";
+    const NAME_EDIT_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
     const BED_OPTIONS = [
         { id: "open", label: "Open" },
         { id: "tonneau", label: "Tonneau" },
@@ -1011,7 +1040,7 @@
     ];
     const CUSTOM_OPTIONS = [
         { id: "overland", label: "Overland", bed: "bedCap" },
-        { id: "freedom", label: "Freedom", paintId: "sand", bed: "open" },
+        { id: "freedom", label: "Freedom", bed: "open" },
         { id: "tundranator", label: "Tundranator", paintId: "black", bed: "open" }
     ];
     const TRD_COLORS = [
@@ -1101,6 +1130,7 @@
         source: "",
         savedAt: "",
         odometer: null,
+        identity: { year: DEFAULT_TRUCK_YEAR, name: DEFAULT_TRUCK_NAME, plate: "" },
         query: "",
         category: "All",
         pending: null
@@ -1227,6 +1257,40 @@
     function milesText(n) {
         if (n == null || Number.isNaN(n)) return "mileage not recorded";
         return n.toLocaleString("en-US") + " mi";
+    }
+    function normalizeTruckYear(value) {
+        const year = String(value || "").trim();
+        return /^\d{4}$/.test(year) ? year : DEFAULT_TRUCK_YEAR;
+    }
+    function normalizeTruckName(value) {
+        const name = String(value || "").replace(/\s+/g, " ").trim();
+        return name || DEFAULT_TRUCK_NAME;
+    }
+    function normalizePlate(value) {
+        return String(value || "").toUpperCase().replace(/[^A-Z0-9 ]+/g, "").replace(/\s+/g, " ").trim().slice(0, 8);
+    }
+    function readIdentity() {
+        try {
+            const stored = JSON.parse(localStorage.getItem(IDENTITY_KEY) || "null");
+            if (!stored || typeof stored !== "object") {
+                return { year: DEFAULT_TRUCK_YEAR, name: DEFAULT_TRUCK_NAME, plate: "" };
+            }
+            return {
+                year: normalizeTruckYear(stored.year),
+                name: normalizeTruckName(stored.name),
+                plate: normalizePlate(stored.plate)
+            };
+        } catch (err) {
+            return { year: DEFAULT_TRUCK_YEAR, name: DEFAULT_TRUCK_NAME, plate: "" };
+        }
+    }
+    function truckDisplayName() {
+        return normalizeTruckName(state.identity && state.identity.name);
+    }
+    function applyTruckPlate() {
+        if (window.TundraHero3D && window.TundraHero3D.applyPlate) {
+            window.TundraHero3D.applyPlate(state.identity.plate);
+        }
     }
     function addMonths(iso, count) {
         const [y, m, d] = iso.split("-").map(Number);
@@ -1532,7 +1596,10 @@
                 <span class="hero-hint" aria-hidden="true">360°</span>
                 <div class="hero-shade"></div>
                 <div class="hero-copy">
-                    <p class="eyebrow">2003 Toyota Tundra T3</p>
+                    <button class="hero-name js-truck" type="button" aria-label="Edit truck name">
+                        <span>${esc(truckDisplayName())}</span>
+                        ${NAME_EDIT_ICON}
+                    </button>
                     <button class="hero-odo js-odo" type="button" aria-label="Update odometer">
                         <strong>${esc(miles.toLocaleString("en-US"))}</strong><span>mi</span>
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
@@ -1653,7 +1720,7 @@
                 </div>
             </section>
             <div class="bio">
-                <h2>2003 Toyota Tundra T3</h2>
+                <h2><button class="bio-name js-truck" type="button" aria-label="Edit truck name"><span>${esc(truckDisplayName())}</span>${NAME_EDIT_ICON}</button></h2>
                 <p class="cat">Special Edition · Access Cab · 4.7L V8</p>
                 <p>Built for Terminator 3: Rise of the Machines. Monochromatic black, factory tow package, two-owner California truck.</p>
             </div>
@@ -1891,7 +1958,7 @@
         ctx.fillStyle = "rgba(255,255,255,0.72)";
         ctx.font = "700 28px " + shareFont();
         if ("letterSpacing" in ctx) ctx.letterSpacing = "0.14em";
-        ctx.fillText("2003 TOYOTA TUNDRA T3", 72, H - 214);
+        ctx.fillText(truckDisplayName().toUpperCase(), 72, H - 214);
 
         if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
         ctx.fillStyle = "#F5F5F7";
@@ -1961,7 +2028,7 @@
     function drawShareFooter(ctx, W, H) {
         ctx.fillStyle = "rgba(255,255,255,0.42)";
         ctx.font = "600 22px " + shareFont();
-        ctx.fillText("2003 Toyota Tundra T3  ·  " + milesShareLabel() + " mi", 72, H - 56);
+        ctx.fillText(truckDisplayName() + "  ·  " + milesShareLabel() + " mi", 72, H - 56);
     }
     function buildShareCard() {
         const W = 1080;
@@ -2488,6 +2555,23 @@
         toast("Saved");
     }
 
+    function openTruck() {
+        const identity = state.identity;
+        openSheet(`<form id="truckForm" novalidate>
+                <p class="lead">The year stays on this device. A license plate is drawn on the front and back of the truck.</p>
+                <div class="group">
+                    <label class="field"><span>Year</span><input id="truckYear" type="text" inputmode="numeric" autocomplete="off" maxlength="4" value="${esc(identity.year)}"></label>
+                    <label class="field"><span>Name</span><input id="truckName" type="text" autocomplete="off" maxlength="32" autocapitalize="words" value="${esc(identity.name)}"></label>
+                    <label class="field"><span>Plate</span><input id="truckPlate" type="text" autocomplete="off" maxlength="8" autocapitalize="characters" spellcheck="false" placeholder="Optional" value="${esc(identity.plate)}"></label>
+                </div>
+                <p class="error" id="truckError" hidden></p>
+                <div class="actions">
+                    <button class="btn full" type="submit">Save truck</button>
+                </div>
+            </form>`, { head: sheetHead("Truck") });
+        const input = document.getElementById("truckName");
+        if (input) setTimeout(() => input.focus(), 50);
+    }
     function openOdo() {
         openSheet(`<form id="odoForm" novalidate>
                 <p class="lead">Maintenance uses this mileage. Leave it blank to follow the latest receipt${state.records.length ? ", " + esc(milesText(maxMiles(state.records))) : ""}.</p>
@@ -2629,6 +2713,7 @@
         const tab = t.closest(".tabbar button[data-view]");
         if (tab) { go(tab.dataset.view); return; }
         if (t.closest(".js-odo")) { openOdo(); return; }
+        if (t.closest(".js-truck")) { openTruck(); return; }
         if (t.closest(".js-config")) { openPaintConfig(); return; }
         if (t.closest(".js-share")) { shareTruck(); return; }
         if (t.closest("#heroFsBtn")) { setHeroFullscreen(!heroFullscreen); return; }
@@ -2745,6 +2830,30 @@
             buzz();
             render({ keepScroll: true });
             toast("Odometer updated");
+            return;
+        }
+        if (form.id === "truckForm") {
+            event.preventDefault();
+            const yearRaw = document.getElementById("truckYear").value.trim();
+            const nameRaw = document.getElementById("truckName").value;
+            const plateRaw = document.getElementById("truckPlate").value;
+            const error = document.getElementById("truckError");
+            if (yearRaw && !/^\d{4}$/.test(yearRaw)) {
+                error.hidden = false;
+                error.textContent = "Enter the year as four digits.";
+                return;
+            }
+            state.identity = {
+                year: normalizeTruckYear(yearRaw),
+                name: normalizeTruckName(nameRaw),
+                plate: normalizePlate(plateRaw)
+            };
+            localStorage.setItem(IDENTITY_KEY, JSON.stringify(state.identity));
+            applyTruckPlate();
+            closeSheet();
+            buzz();
+            render({ keepScroll: true });
+            toast("Truck updated");
         }
     });
     document.body.addEventListener("input", (event) => {
@@ -2841,6 +2950,7 @@
     async function init() {
         const storedOdo = localStorage.getItem(ODO_KEY);
         if (storedOdo && /^\d+$/.test(storedOdo)) state.odometer = Number(storedOdo);
+        state.identity = readIdentity();
         state.added = readEntries();
         try {
             await loadSeed(false);
