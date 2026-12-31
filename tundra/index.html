@@ -5,15 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#000000">
     <meta name="color-scheme" content="dark">
-    <meta name="description" content="Service history, upcoming maintenance, and reference manuals for a 2003 Toyota Tundra T3.">
+    <meta name="description" content="Track service history and upcoming maintenance for your first-generation Toyota Tundra.">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Tundra">
     <title>Tundra</title>
     <link rel="manifest" href="manifest.webmanifest">
-    <link rel="icon" href="icons/favicon-32.png" sizes="32x32">
-    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <link rel="icon" href="icons/favicon-32.png?v=2" sizes="32x32">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-YN76XZSY41"></script>
     <script>
       window.dataLayer = window.dataLayer || [];
@@ -28,7 +28,7 @@
       }
     }
     </script>
-    <script type="module" src="./hero3d.js?v=123"></script>
+    <script type="module" src="./hero3d.js?v=124"></script>
     <style>
         :root {
             color-scheme: dark;
@@ -324,15 +324,6 @@
             overflow: hidden;
             background: radial-gradient(ellipse 85% 75% at 50% 42%, #181a20 0%, #090a0d 62%, #000 100%);
         }
-        .hero img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-            object-position: center 58%;
-            display: block;
-            transition: opacity 0.45s ease;
-        }
-        .hero.has-3d img { opacity: 0; pointer-events: none; }
         .hero-canvas {
             position: absolute;
             inset: 0;
@@ -737,14 +728,16 @@
             padding: 3px;
             background: conic-gradient(from 210deg, #EB0A1E, #FF7A00, #FFC400, #EB0A1E);
         }
-        .ring img {
+        .ring i {
             width: 100%;
             height: 100%;
             border-radius: 50%;
-            object-fit: cover;
             border: 3px solid #000;
-            display: block;
+            background: #111;
+            display: grid;
+            place-items: center;
         }
+        .ring svg { width: 40px; height: 40px; }
         .pstats { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; }
         .pstats strong { display: block; font-size: 18px; font-weight: 800; letter-spacing: -0.03em; }
         .pstats span { display: block; font-size: 12px; color: var(--muted); margin-top: 1px; }
@@ -775,15 +768,6 @@
             box-shadow: 0 0 0 1px var(--elev2), 0 0 0 3px #000, 0 0 0 4px var(--elev2);
         }
         .hl svg { width: 24px; height: 24px; }
-        .grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 2px;
-            margin: 4px -16px 0;
-        }
-        .grid button { border: 0; padding: 0; background: #111; aspect-ratio: 1; overflow: hidden; }
-        .grid img { width: 100%; height: 100%; object-fit: cover; display: block; -webkit-touch-callout: none; transition: opacity 0.12s; }
-        .grid button:active img { opacity: 0.75; }
         .anchor { scroll-margin-top: calc(var(--bar) + env(safe-area-inset-top) + 8px); }
         .specs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
         .spec { background: var(--surface); border-radius: 14px; padding: 12px; }
@@ -1018,15 +1002,14 @@
     </div>
     <noscript><p style="padding:16px">Tundra needs JavaScript to load the service history stored on this device.</p></noscript>
     <script>
-    const SEED_VERSION = "2025-08-21";
+    const CSV_HEADER = "Date,Service Provider,Mileage,Service Category,Services Performed,Cost,Notes";
     const STORE_KEY = "tundra.service.v1";
     const ENTRIES_KEY = "tundra.entries.v1";
     const ODO_KEY = "tundra.odometer.v1";
     const IDENTITY_KEY = "tundra.identity.v1";
     const PAINT_KEY = "tundra.paint.v1";
     const OPTIONS_KEY = "tundra.truck-options.v1";
-    const DEFAULT_TRUCK_YEAR = "2003";
-    const DEFAULT_TRUCK_NAME = "Toyota Tundra T3";
+    const DEFAULT_TRUCK_NAME = "Toyota Tundra";
     const NAME_EDIT_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
     const BED_OPTIONS = [
         { id: "open", label: "Open" },
@@ -1062,28 +1045,18 @@
         home: 'Tundra<span class="dot">.</span>',
         history: "History",
         due: "Maintenance",
-        truck: "T3"
+        truck: "Truck"
     };
     const SHARE_LABELS = {
         home: "Share truck",
         history: "Share spend summary",
         due: "Share maintenance",
-        truck: "Share truck photo"
+        truck: "Share truck"
     };
-    const PHOTOS = [
-        ["/listings/terminator/t3-tundra_0655.jpeg", "Monochromatic black, front three-quarter"],
-        ["/listings/terminator/t3-tundra_hawk-hill.jpeg", "T3 bedside badge above the Golden Gate"],
-        ["/listings/terminator/t3-tundra_0907.jpeg", "Titanium-tone 17-inch wheels"],
-        ["/listings/terminator/t3-tundra_2144.jpeg", "Limited-edition grille and badge"],
-        ["/listings/terminator/t3-tundra-interior.jpg", "Interior with CarPlay"],
-        ["/listings/terminator/t3-tundra_sticker_7753.JPG", "Original window sticker"]
-    ];
     const MANUALS = [
-        ["2003 Tundra manuals", "Toyota Owners", "Owner’s manual, warranty, and supplements for this model year.", "https://www.toyota.com/owners/warranty-owners-manuals/vehicle/tundra/2003"],
         ["Owner’s manual PDF", "Toyota · OM34426U", "First-generation Tundra owner’s manual. The 4.7L fluid and spark-plug specs in this app come from this book.", "https://assets.sia.toyota.com/publications/en/om-s/OM34426U/pdf/OM34426U.pdf"],
         ["Scheduled Maintenance Guide", "Toyota", "5,000- and 7,500-mile charts, the 90,000-mile timing belt, and 30,000-mile non-platinum plugs for the Tundra.", "https://assets.sia.toyota.com/publications/en/omms-s/MSTOY02-MS0003/pdf/MSTOY02-MS0003.pdf"],
-        ["4.7L service reference", "Operation CHARM", "2003 Tundra 2WD 4.7L (2UZ-FE) maintenance outline.", "https://charm.li/Toyota/2003/Tundra%202WD%20V8-4.7L%20%282UZ-FE%29/Repair%20and%20Diagnosis/Maintenance/"],
-        ["Window sticker and photos", "This truck", "The listing holds the original window sticker, decals, and the rest of the photographs.", "/listings/terminator.html"]
+        ["4.7L service reference", "Operation CHARM", "Free service manual for the 2003 Tundra 2WD 4.7L (2UZ-FE).", "https://charm.li/Toyota/2003/Tundra%202WD%20V8-4.7L%20%282UZ-FE%29/"]
     ];
     const CATEGORY_ORDER = ["Routine Maintenance", "Fluids & Major Service", "Brakes", "Tires & Alignment", "Electrical & Battery", "Smog / Inspection", "Recall / TSB", "Glass / Body", "Other"];
     const ICON = {
@@ -1097,7 +1070,7 @@
         glass: '<path d="M3.5 9C6 7.5 9 7 12 7s6 .5 8.5 2L18 18H6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
         spec: '<path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="6" r="2" fill="#111" stroke="currentColor" stroke-width="2"/><circle cx="15" cy="12" r="2" fill="#111" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="18" r="2" fill="#111" stroke="currentColor" stroke-width="2"/>',
         book: '<path d="M5 4.5h6a3 3 0 0 1 3 3V20a3 3 0 0 0-3-2.5H5zM19 4.5h-6a3 3 0 0 0-3 3V20a3 3 0 0 1 3-2.5H19z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
-        photo: '<rect x="3.5" y="5" width="17" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="10" r="1.6" fill="currentColor"/><path d="m4 17 5-4.5 3.5 3 3-2.5 4.5 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>'
+        truck: '<path d="M2.5 16V8.5a1 1 0 0 1 1-1H14V16M14 10.5h4.2l3.3 3.6V16H14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/><circle cx="6.5" cy="17" r="1.8" fill="#111" stroke="currentColor" stroke-width="1.7"/><circle cx="17.5" cy="17" r="1.8" fill="#111" stroke="currentColor" stroke-width="1.7"/>'
     };
     const CATS = {
         "Routine Maintenance": { short: "Routine", color: "#FF7A00", icon: "wrench" },
@@ -1122,7 +1095,6 @@
 
     const state = {
         ready: false,
-        error: "",
         view: "home",
         base: [],
         added: [],
@@ -1130,7 +1102,7 @@
         source: "",
         savedAt: "",
         odometer: null,
-        identity: { year: DEFAULT_TRUCK_YEAR, name: DEFAULT_TRUCK_NAME, plate: "" },
+        identity: { year: "", name: DEFAULT_TRUCK_NAME, plate: "" },
         query: "",
         category: "All",
         pending: null
@@ -1146,9 +1118,6 @@
     const configBtn = document.getElementById("configBtn");
     let paintSession = null;
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const SHARE_POSTER = "/listings/terminator/t3-tundra_0655.jpeg";
-    const sharePoster = new Image();
-    sharePoster.src = SHARE_POSTER;
 
     function esc(value) {
         return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
@@ -1260,7 +1229,7 @@
     }
     function normalizeTruckYear(value) {
         const year = String(value || "").trim();
-        return /^\d{4}$/.test(year) ? year : DEFAULT_TRUCK_YEAR;
+        return /^\d{4}$/.test(year) ? year : "";
     }
     function normalizeTruckName(value) {
         const name = String(value || "").replace(/\s+/g, " ").trim();
@@ -1273,7 +1242,7 @@
         try {
             const stored = JSON.parse(localStorage.getItem(IDENTITY_KEY) || "null");
             if (!stored || typeof stored !== "object") {
-                return { year: DEFAULT_TRUCK_YEAR, name: DEFAULT_TRUCK_NAME, plate: "" };
+                return { year: "", name: DEFAULT_TRUCK_NAME, plate: "" };
             }
             return {
                 year: normalizeTruckYear(stored.year),
@@ -1281,7 +1250,7 @@
                 plate: normalizePlate(stored.plate)
             };
         } catch (err) {
-            return { year: DEFAULT_TRUCK_YEAR, name: DEFAULT_TRUCK_NAME, plate: "" };
+            return { year: "", name: DEFAULT_TRUCK_NAME, plate: "" };
         }
     }
     function truckDisplayName() {
@@ -1306,8 +1275,14 @@
     function currentMiles() {
         return state.odometer != null ? state.odometer : maxMiles(state.records);
     }
+    function hasMiles() {
+        return state.odometer != null || maxMiles(state.records) > 0;
+    }
     function latest(records, test) {
         return records.find(test) || null;
+    }
+    function didService(record, pattern) {
+        return splitServices(record.services).some((part) => pattern.test(part) && !/inspect|check|declin|recommend/i.test(part));
     }
     function sticker(note) {
         const match = String(note || "").match(/Next service sticker:\s*([\d,]+)\s*mi or\s*(\d{1,2})\/(\d{4})/i);
@@ -1337,6 +1312,42 @@
     }
     const PILL = { overdue: "Overdue", open: "Open", soon: "Soon", check: "Check", ok: "OK" };
 
+    // Nothing logged for this service yet: count toward the next multiple of the interval.
+    function milestoneItem({ id, title, every, miles, summary, detail = "", basis }) {
+        const next = (Math.floor(miles / every) + 1) * every;
+        return {
+            id,
+            title,
+            status: next - miles <= 1000 ? "soon" : "check",
+            summary: summary + " The next " + every.toLocaleString("en-US") + "-mile milestone is " + next.toLocaleString("en-US") + " mi.",
+            detail,
+            basis,
+            ...milesMeter(miles, next - every, next)
+        };
+    }
+    // Logged at least once: count from that record.
+    function replacedItem({ id, title, every, miles, record, soonMiles, basis }) {
+        const last = "Last replaced " + formatDate(record.date);
+        if (record.miles == null || miles == null) {
+            return { id, title, status: "ok", summary: last + ". Add the odometer reading to that record to track the next one.", detail: "", basis };
+        }
+        const next = record.miles + every;
+        return {
+            id,
+            title,
+            status: statusFrom({ miles, nextMiles: next, today: todayUTC(), dueAt: null, soonMiles }),
+            summary: last + " at " + milesText(record.miles) + ". The next one is due around " + next.toLocaleString("en-US") + " mi.",
+            detail: "",
+            basis,
+            ...milesMeter(miles, record.miles, next)
+        };
+    }
+    function scheduleItems() {
+        if (!state.records.length && !hasMiles()) return [];
+        return buildSchedule(state.records, hasMiles() ? currentMiles() : null);
+    }
+
+    // miles is null until there is an odometer reading; mileage-based items wait for it.
     function buildSchedule(records, miles) {
         const today = todayUTC();
         const items = [];
@@ -1366,10 +1377,20 @@
                 title: "Oil and filter",
                 status: oilStatus,
                 summary: "Last oil change was " + formatDate(oil.date) + " at " + milesText(oil.miles) + (oil.provider ? ", " + oil.provider : "") + ".",
-                detail: (mark ? "The door sticker calls" : "Plan") + " the next visit at " + nextMiles.toLocaleString("en-US") + " mi or " + when + ". This truck follows the 5,000-mile / 4-month schedule.",
+                detail: (mark ? "The door sticker calls" : "Plan") + " the next visit at " + nextMiles.toLocaleString("en-US") + " mi or " + when + ". The guide’s schedule is every 5,000 miles or 4 months.",
                 basis: mark ? "Dealer sticker and the Scheduled Maintenance Guide." : "Scheduled Maintenance Guide.",
                 ...gauge
             });
+        } else if (miles != null) {
+            items.push(milestoneItem({
+                id: "oil",
+                title: "Oil and filter",
+                every: 5000,
+                miles,
+                summary: "No oil change with an odometer reading is logged yet.",
+                detail: "The guide’s schedule is every 5,000 miles or 4 months. Log your last oil change to count from it.",
+                basis: "Scheduled Maintenance Guide."
+            }));
         }
         const tires = latest(records, (r) => (/new tire/i.test(r.services) || /rotation/i.test(r.services)) && r.miles != null);
         if (tires) {
@@ -1385,6 +1406,15 @@
                 basis: "Scheduled Maintenance Guide.",
                 ...milesMeter(miles, tires.miles, next)
             });
+        } else if (miles != null) {
+            items.push(milestoneItem({
+                id: "rotation",
+                title: "Tire rotation",
+                every: 5000,
+                miles,
+                summary: "No tire rotation with an odometer reading is logged yet. Rotate every 5,000 miles, with the oil service.",
+                basis: "Scheduled Maintenance Guide."
+            }));
         }
         const mounted = latest(records, (r) => /new tire/i.test(r.services));
         const aligned = latest(records, (r) => /alignment/i.test(r.services));
@@ -1393,13 +1423,23 @@
                 id: "alignment",
                 title: "Wheel alignment",
                 status: "open",
-                summary: "Alignment was declined when the Goodyear Wrangler Workhorse A/T tires were installed on " + formatDate(mounted.date) + ".",
+                summary: "Alignment was declined when new tires were installed on " + formatDate(mounted.date) + ".",
                 detail: "",
-                basis: "Goodyear invoice note."
+                basis: "Note on the tire record."
             });
         }
-        const belt = latest(records, (r) => /timing belt/i.test(r.services + " " + r.notes));
-        if (!belt) {
+        const belt = latest(records, (r) => didService(r, /timing belt/i));
+        if (belt) {
+            items.push(replacedItem({
+                id: "belt",
+                title: "Timing belt",
+                every: 90000,
+                miles,
+                record: belt,
+                soonMiles: 10000,
+                basis: "Scheduled Maintenance Guide: replace the timing belt every 90,000 miles."
+            }));
+        } else if (miles != null) {
             const left = 90000 - miles;
             const beltStatus = miles >= 90000 ? "overdue" : left <= 10000 ? "soon" : "ok";
             items.push({
@@ -1408,44 +1448,63 @@
                 status: beltStatus,
                 summary: left > 0
                     ? "About " + left.toLocaleString("en-US") + " miles remain before the 90,000-mile timing belt."
-                    : "The odometer is at the 90,000-mile timing-belt interval.",
-                detail: "The 4.7L 2UZ-FE uses a timing belt and is an interference engine, so the job belongs on the calendar before 90,000 miles. Shops usually replace the water pump, idlers, and drive belts in the same visit. This history has no timing-belt line.",
+                    : "The odometer is past the 90,000-mile timing-belt interval, and no replacement is logged. If it has been done, add it with + to count from there.",
+                detail: "The 4.7L 2UZ-FE uses a timing belt and is an interference engine, so the job belongs on the calendar before each 90,000-mile mark. Shops usually replace the water pump, idlers, and drive belts in the same visit.",
                 basis: "Scheduled Maintenance Guide: replace the timing belt every 90,000 miles.",
                 ...milesMeter(miles, 0, 90000)
             });
         }
-        const plugs = latest(records, (r) => /spark plug/i.test(r.services));
-        if (!plugs) {
-            items.push({
+        const plugs = latest(records, (r) => didService(r, /spark plug/i));
+        if (plugs) {
+            items.push(replacedItem({
                 id: "plugs",
                 title: "Spark plugs",
-                status: "check",
-                summary: "DENSO K20R-U or NGK BKR6EYA, gapped to 0.031 in. The guide replaces these non-platinum plugs every 30,000 miles.",
-                detail: "This history has no plug replacement. Confirm what is in the engine before the timing-belt service.",
+                every: 30000,
+                miles,
+                record: plugs,
+                basis: "Scheduled Maintenance Guide: non-platinum plugs every 30,000 miles."
+            }));
+        } else if (miles != null) {
+            items.push(milestoneItem({
+                id: "plugs",
+                title: "Spark plugs",
+                every: 30000,
+                miles,
+                summary: "No plug replacement is logged yet. The guide replaces non-platinum plugs every 30,000 miles.",
+                detail: "The 4.7L takes DENSO K20R-U or NGK BKR6EYA, gapped to 0.031 in. Confirm what is in the engine before you order.",
                 basis: "Owner’s manual specification and the Scheduled Maintenance Guide."
-            });
+            }));
         }
-        const air = latest(records, (r) => /air filter/i.test(r.services));
-        if (!air) {
-            items.push({
+        const air = latest(records, (r) => didService(r, /^(?!.*cabin).*air filter/i));
+        if (air) {
+            items.push(replacedItem({
                 id: "air",
                 title: "Engine air filter",
-                status: "check",
-                summary: "This history has no engine air-filter replacement. Inspect it at the next oil service and replace it with the 90,000-mile service.",
-                detail: "",
+                every: 30000,
+                miles,
+                record: air,
+                basis: "Scheduled Maintenance Guide: replace every 30,000 miles."
+            }));
+        } else if (miles != null) {
+            items.push(milestoneItem({
+                id: "air",
+                title: "Engine air filter",
+                every: 30000,
+                miles,
+                summary: "No engine air-filter replacement is logged yet. Inspect it with the oil service and replace it every 30,000 miles.",
                 basis: "Scheduled Maintenance Guide."
-            });
+            }));
         }
         const smog = latest(records, (r) => /smog/i.test(r.category + r.services));
         if (smog) {
             const dueAt = addMonths(smog.date, 24);
             items.push({
                 id: "smog",
-                title: "California smog",
+                title: "Smog check",
                 status: statusFrom({ miles, nextMiles: null, today, dueAt, soonDays: 90 }),
-                summary: "Passed " + formatDate(smog.date) + (smog.provider ? " at " + smog.provider : "") + ". The next certificate lands around " + formatDate(dueAt.toISOString().slice(0, 10)) + ".",
+                summary: "Last test was " + formatDate(smog.date) + (smog.provider ? " at " + smog.provider : "") + ". On a two-year cycle, the next one lands around " + formatDate(dueAt.toISOString().slice(0, 10)) + ".",
                 detail: "",
-                basis: "Biennial certificate, counted from the last test."
+                basis: "Two years from the last test, as in California. Check your state’s schedule."
             });
         }
         const brakes = latest(records, (r) => /front brakes\s*\d+\s*mm/i.test(r.notes));
@@ -1456,9 +1515,9 @@
                 id: "brakes",
                 title: "Brake inspection",
                 status: "ok",
-                summary: "On " + formatDate(brakes.date) + " the fronts measured " + (front ? front[1] : "—") + " mm and the rear drums " + (rear ? rear[1] : "—") + " mm. The manual’s wear limit is 1.0 mm.",
+                summary: "On " + formatDate(brakes.date) + " the fronts measured " + front[1] + " mm" + (rear ? " and the rear drums " + rear[1] + " mm" : "") + ". The manual’s wear limit is 1.0 mm.",
                 detail: "",
-                basis: "San Francisco Toyota inspection and the owner’s manual."
+                basis: (brakes.provider ? brakes.provider + " record" : "Service record") + " and the owner’s manual."
             });
         }
         const fluids = latest(records, (r) => /transmission service/i.test(r.services));
@@ -1467,7 +1526,7 @@
                 id: "fluids",
                 title: "Major fluids",
                 status: "ok",
-                summary: "On " + formatDate(fluids.date) + ", " + fluids.provider + " serviced the transmission, rear differential, power steering, brake fluid, and cooling system.",
+                summary: formatDate(fluids.date) + (fluids.provider ? ", " + fluids.provider : "") + ": " + splitServices(fluids.services).filter((part) => /transmission|differential|steering|brake fluid|cool/i.test(part)).join(", ") + ".",
                 detail: "",
                 basis: "Service record at " + milesText(fluids.miles) + "."
             });
@@ -1478,9 +1537,9 @@
                 id: "joints",
                 title: "Lower ball joints",
                 status: "ok",
-                summary: "Campaign 50J replaced the lower ball joints in January 2006. They were inspected OK on August 5, 2025.",
+                summary: "Last noted on " + formatDate(joints.date) + (joints.provider ? " by " + joints.provider : "") + ".",
                 detail: "",
-                basis: "Special Service Campaign 50J and the 2025 inspection."
+                basis: "Service record at " + milesText(joints.miles) + "."
             });
         }
         if (mounted) {
@@ -1488,9 +1547,9 @@
                 id: "tires",
                 title: "Tires",
                 status: "ok",
-                summary: "Goodyear Wrangler Workhorse A/T, mounted " + formatDate(mounted.date) + " at " + milesText(mounted.miles) + ", with a TPMS kit.",
+                summary: splitServices(mounted.services).filter((part) => /new tire/i.test(part)).join(", ") + ", mounted " + formatDate(mounted.date) + " at " + milesText(mounted.miles) + ".",
                 detail: "",
-                basis: "Goodyear invoice."
+                basis: mounted.provider ? mounted.provider + " record." : "Service record."
             });
         }
         const rank = { overdue: 0, open: 1, soon: 2, check: 3, ok: 4 };
@@ -1530,7 +1589,7 @@
     }
     function saveRecords(records, source) {
         writeStore({
-            version: SEED_VERSION,
+            version: 1,
             source,
             savedAt: new Date().toISOString(),
             records
@@ -1582,7 +1641,7 @@
         const lead = todo[0];
         const total = spend(state.records);
         const first = state.records[state.records.length - 1];
-        const up = lead ? `<section class="card upnext s-${lead.status}">
+        const up = !hasMiles() ? startCard() : lead ? `<section class="card upnext s-${lead.status}">
             <div class="kicker"><span class="pill pill-${lead.status}">${esc(lead.label)}</span><span>Up next</span></div>
             <h3>${esc(lead.title)}</h3>
             <p>${esc(lead.summary)}</p>
@@ -1592,7 +1651,6 @@
         </section>` : `<section class="card upnext s-ok"><div class="kicker"><span class="pill pill-ok">OK</span><span>Up next</span></div><h3>Nothing is due right now</h3><p>At ${esc(milesText(miles))}, the dated items in this history are still ahead of you.</p></section>`;
         const recent = state.records.slice(0, 5).map(activity).join("");
         return `<section class="hero">
-                <img src="/listings/terminator/t3-tundra_0655.jpeg" alt="2003 Toyota Tundra T3, black, front three-quarter view">
                 <span class="hero-hint" aria-hidden="true">360°</span>
                 <div class="hero-shade"></div>
                 <div class="hero-copy">
@@ -1601,10 +1659,10 @@
                         ${NAME_EDIT_ICON}
                     </button>
                     <button class="hero-odo js-odo" type="button" aria-label="Update odometer">
-                        <strong>${esc(miles.toLocaleString("en-US"))}</strong><span>mi</span>
+                        <strong>${hasMiles() ? esc(miles.toLocaleString("en-US")) : "—"}</strong><span>mi</span>
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
                     </button>
-                    <p class="hero-sub">${state.odometer != null ? "Odometer saved on this device" : "From the latest receipt, " + esc(formatDate(state.records[0] ? state.records[0].date : ""))}</p>
+                    <p class="hero-sub">${state.odometer != null ? "Odometer saved on this device" : hasMiles() ? "Highest mileage in your records" : "Tap to set your odometer"}</p>
                 </div>
                 <div class="hero-fs-bar">
                     <button class="share-btn js-config" type="button" aria-label="Configure truck color">
@@ -1632,6 +1690,14 @@
     }
     function emptyFeed() {
         return `<section class="card empty"><h3>No service yet</h3><p class="sub">Tap + to log the first visit.</p></section>`;
+    }
+    function startCard() {
+        return `<section class="card">
+            <h3>${state.records.length ? "Set your odometer" : "Track your truck"}</h3>
+            <p>Enter your mileage to see the maintenance milestones ahead.${state.records.length ? "" : " Log visits with +, or import a history you already keep in a spreadsheet."} Everything is saved in this browser only.</p>
+            <button class="btn full js-odo" type="button">Set odometer</button>
+            ${state.records.length ? "" : `<button class="btn secondary full js-import" type="button">Import a CSV</button>`}
+        </section>`;
     }
 
     function filtered() {
@@ -1669,6 +1735,13 @@
         const rows = filtered();
         const known = new Set(state.records.map((r) => r.category));
         const cats = ["All"].concat(CATEGORY_ORDER.filter((name) => known.has(name)), [...known].filter((name) => !CATEGORY_ORDER.includes(name)));
+        const importRow = `<section class="list" style="margin-top:12px">
+                <button class="row" type="button" id="importBtn" style="width:100%;border:0;background:none;text-align:left">
+                    <div class="row-body"><strong>${state.base.length ? "Import or clear history" : "Import history"}</strong><span>Saved in this browser${state.savedAt ? " · imported " + esc(formatDate(state.savedAt.slice(0, 10))) : ""}${state.added.length ? " · " + state.added.length + " added by you" : ""}</span></div>
+                    ${CHEVRON}
+                </button>
+            </section>`;
+        if (!state.records.length) return `<div class="pad stack">${emptyFeed()}${importRow}</div>`;
         return `<div class="pad stack">
             <label class="searchbar">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="m16 16 4 4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
@@ -1682,12 +1755,7 @@
                 ${categorySpend()}
             </section>
             <div id="historyList">${historyListHtml(rows)}</div>
-            <section class="list" style="margin-top:12px">
-                <button class="row" type="button" id="importBtn" style="width:100%;border:0;background:none;text-align:left">
-                    <div class="row-body"><strong>Import or reset history</strong><span>Saved in this browser${state.savedAt ? " · " + esc(formatDate(state.savedAt.slice(0, 10))) : ""}${state.added.length ? " · " + state.added.length + " added by you" : ""}</span></div>
-                    ${CHEVRON}
-                </button>
-            </section>
+            ${importRow}
         </div>`;
     }
     function viewDue(items) {
@@ -1695,66 +1763,55 @@
         const done = items.filter((item) => item.status === "ok");
         const over = items.filter((item) => item.status === "overdue" || item.status === "open").length;
         const soon = items.filter((item) => item.status === "soon" || item.status === "check").length;
-        const source = state.odometer != null ? "the odometer saved on this device" : "the latest receipt";
+        const source = state.odometer != null ? "the odometer saved on this device" : "the highest mileage in your records";
+        const footnote = `<p class="footnote">Intervals follow Toyota’s scheduled maintenance guide for the first-generation Tundra with the 4.7L V8, plus any dealer sticker and notes in your records. V6 trucks use different plugs and belts. The guides are the source of truth.</p>`;
+        if (!items.length) return `<div class="pad stack">${hasMiles() ? "" : startCard()}${footnote}</div>`;
         return `<div class="pad stack">
             <div class="summary">
                 <div class="n-over"><strong>${over}</strong><span>Overdue / open</span></div>
                 <div class="n-soon"><strong>${soon}</strong><span>Soon / check</span></div>
-                <div class="n-ok"><strong>${done.length}</strong><span>Handled</span></div>
+                <div class="n-ok"><strong>${done.length}</strong><span>On track</span></div>
             </div>
-            <p class="sub" style="margin:0 2px">Calculated from ${esc(milesText(currentMiles()))}, ${source}.</p>
-            ${todo.length ? todo.map(card).join("") : `<section class="card"><h3>You’re caught up</h3><p>The dated items in this file are still ahead of the odometer.</p></section>`}
-            ${done.length ? `<p class="label">Recently handled</p><section class="list">${done.map((item) => `<div class="row"><div class="row-body"><strong>${esc(item.title)}</strong><span>${esc(item.summary)}</span></div><span class="pill pill-ok">OK</span></div>`).join("")}</section>` : ""}
-            <p class="footnote">Intervals follow the first-generation Tundra scheduled maintenance guide for the 4.7L, the dealer sticker, and the notes on these receipts. The guides are the source of truth.</p>
+            ${hasMiles() ? `<p class="sub" style="margin:0 2px">Calculated from ${esc(milesText(currentMiles()))}, ${source}.</p>` : startCard()}
+            ${todo.length ? todo.map(card).join("") : hasMiles() ? `<section class="card"><h3>You’re caught up</h3><p>Everything on the schedule is still ahead of the odometer.</p></section>` : ""}
+            ${done.length ? `<p class="label">On track</p><section class="list">${done.map((item) => `<div class="row"><div class="row-body"><strong>${esc(item.title)}</strong><span>${esc(item.summary)}</span></div><span class="pill pill-ok">OK</span></div>`).join("")}</section>` : ""}
+            ${footnote}
         </div>`;
     }
     function viewTruck() {
         const recalls = state.records.filter((record) => record.category === "Recall / TSB");
+        const newest = state.records[0];
+        const oldest = state.records[state.records.length - 1];
+        const { year, plate } = state.identity;
         return `<div class="pad stack" style="gap:0">
             <section class="profile">
-                <div class="ring"><img src="/listings/terminator/t3-tundra_2144.jpeg" alt="T3 grille badge"></div>
+                <div class="ring"><i>${svg("truck")}</i></div>
                 <div class="pstats">
                     <div><strong>${state.records.length}</strong><span>Visits</span></div>
-                    <div><strong>${esc(Math.round(currentMiles() / 1000))}k</strong><span>Miles</span></div>
-                    <div><strong>1/850</strong><span>Built</span></div>
+                    <div><strong>${hasMiles() ? esc(Math.round(currentMiles() / 1000)) + "k" : "—"}</strong><span>Miles</span></div>
+                    <div><strong>${oldest ? esc(oldest.date.slice(0, 4)) : "—"}</strong><span>Since</span></div>
                 </div>
             </section>
             <div class="bio">
-                <h2><button class="bio-name js-truck" type="button" aria-label="Edit truck name"><span>${esc(truckDisplayName())}</span>${NAME_EDIT_ICON}</button></h2>
-                <p class="cat">Special Edition · Access Cab · 4.7L V8</p>
-                <p>Built for Terminator 3: Rise of the Machines. Monochromatic black, factory tow package, two-owner California truck.</p>
+                <h2><button class="bio-name js-truck" type="button" aria-label="Edit truck details"><span>${esc(truckDisplayName())}</span>${NAME_EDIT_ICON}</button></h2>
+                <p class="cat">${year || plate ? esc([year, plate].filter(Boolean).join(" · ")) : "Tap the name to add your year and plate"}</p>
             </div>
             <div class="highlights">
-                <button class="hl" type="button" data-jump="specs"><i>${svg("spec")}</i>Specs</button>
+                <button class="hl" type="button" data-jump="specs"><i>${svg("spec")}</i>Details</button>
                 <button class="hl" type="button" data-jump="fluids"><i>${svg("drop")}</i>Fluids</button>
                 <button class="hl" type="button" data-jump="campaigns"><i>${svg("shield")}</i>Recalls</button>
                 <button class="hl" type="button" data-jump="guides"><i>${svg("book")}</i>Guides</button>
-                <button class="hl" type="button" data-jump="story"><i>${svg("photo")}</i>Story</button>
-            </div>
-            <div class="grid">
-                ${PHOTOS.map(([src, alt]) => `<button type="button" data-photo="${esc(src)}" data-alt="${esc(alt)}" aria-label="${esc(alt)}"><img src="${esc(src)}" alt="" loading="lazy"></button>`).join("")}
             </div>
             <div class="stack" style="margin-top:12px">
-                <p class="label anchor" id="story">Story</p>
-                <section class="card">
-                    <p style="margin:0">2003 Toyota Tundra T3 Special Edition, about 1 of 850 built for Terminator 3: Rise of the Machines. Access Cab, 4.7L i-Force V8, 2WD, factory tow package, monochromatic black. A two-owner California truck.</p>
-                    <p>The original owner added a SnugTop fiberglass tonneau and a BedRug. This truck now has a CarPlay head unit, a tailgate camera, WeatherTech mats, LED lighting, and keyless entry. The OEM stereo, HVAC knobs, and tailgate handle that came off are still with the truck, along with an unused leather bra and a spare set of T3 bed decals.</p>
-                </section>
-                <p class="label anchor" id="specs">Specs</p>
+                <p class="label anchor" id="specs">Details</p>
                 <div class="specs">
                     ${[
-                        ["Engine", "4.7L 2UZ-FE V8"],
-                        ["Drivetrain", "2WD automatic"],
-                        ["Cab", "Access Cab"],
-                        ["Production", "About 1 of 850"],
-                        ["Color", "Monochromatic black"],
-                        ["Suspension", "Sport, Tokico shocks"],
-                        ["Exhaust", "TRD dual exit"],
-                        ["Interior", "T3 perforated leather"],
-                        ["Tires now", "Wrangler Workhorse A/T"],
-                        ["Wheels", "17-in titanium-tone"],
-                        ["Towing", "Factory tow package"],
-                        ["Last receipt", milesText(maxMiles(state.records))]
+                        ["Year", year || "Not set"],
+                        ["Plate", plate || "Not set"],
+                        ["Odometer", hasMiles() ? milesText(currentMiles()) : "Not set"],
+                        ["Last visit", newest ? formatDate(newest.date) : "None logged"],
+                        ["Schedule covers", "2000–2006 Tundra"],
+                        ["Engine covered", "4.7L 2UZ-FE V8"]
                     ].map(([k, v]) => `<div class="spec"><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`).join("")}
                 </div>
                 <p class="label anchor" id="fluids">Factory fluids and parts</p>
@@ -1771,14 +1828,14 @@
                         ["Battery", "Group 24F"]
                     ].map(([k, v]) => `<div class="row"><div class="row-body"><span style="margin:0 0 2px">${esc(k)}</span><strong>${esc(v)}</strong></div></div>`).join("")}
                 </section>
-                <p class="footnote">Fluid specs are from the first-generation Tundra owner’s manual for the 4.7L Access Cab automatic, publication OM34426U. Tire pressure is on the door-jamb placard. The factory chart for the original P265/65R17 size is 29 psi front and 32 psi rear.</p>
-                <p class="label anchor" id="campaigns">Campaigns in the file</p>
+                <p class="footnote">Fluid specs are from the first-generation Tundra owner’s manual for the 4.7L Access Cab automatic, publication OM34426U. Tire pressure is on the door-jamb placard. The factory chart for the P265/65R17 size is 29 psi front and 32 psi rear.</p>
+                <p class="label anchor" id="campaigns">Recalls in your records</p>
                 ${recalls.length ? recalls.map(activity).join("") : `<p class="sub">No recall or TSB visits are recorded.</p>`}
                 <p class="label anchor" id="guides">Guides</p>
                 <section class="list">
                     ${MANUALS.map(([name, source, detail, href]) => `<a class="row" href="${esc(href)}" ${href.startsWith("http") ? 'target="_blank" rel="noopener noreferrer"' : ""}><div class="row-body"><em>${esc(source)}</em><strong>${esc(name)}</strong><span>${esc(detail)}</span></div>${CHEVRON}</a>`).join("")}
                 </section>
-                <p class="footnote">The printed manuals, window sticker, and brochures that belong to this truck stay with the vehicle. These links are the public copies.</p>
+                <button class="btn danger full" type="button" id="deleteTruck" style="margin-top:16px">Delete my truck</button>
             </div>
         </div>`;
     }
@@ -1823,7 +1880,7 @@
     function render(options) {
         const keep = options && options.keepScroll;
         const y = window.scrollY;
-        const items = state.records.length ? buildSchedule(state.records, currentMiles()) : [];
+        const items = scheduleItems();
         const todo = attention(items);
         title.innerHTML = TITLES[state.view];
         document.querySelectorAll(".js-share").forEach((button) => {
@@ -1831,7 +1888,7 @@
         });
         if (configBtn) configBtn.hidden = state.view !== "home";
         if (state.view !== "home") setHeroFullscreen(false);
-        odoText.textContent = state.records.length || state.odometer != null ? currentMiles().toLocaleString("en-US") + " mi" : "— mi";
+        odoText.textContent = hasMiles() ? currentMiles().toLocaleString("en-US") + " mi" : "— mi";
         dueBadge.hidden = todo.length === 0;
         dueBadge.textContent = String(todo.length);
         document.querySelectorAll(".tabbar button[data-view]").forEach((button) => {
@@ -1842,11 +1899,6 @@
         if (!state.ready) {
             setHeroFullscreen(false);
             main.innerHTML = `<p class="loading">Loading service history…</p>`;
-            return;
-        }
-        if (state.error && !state.records.length) {
-            setHeroFullscreen(false);
-            main.innerHTML = `<div class="pad"><section class="card"><h3>Add the service history</h3><p>${esc(state.error)}</p><button class="btn full" type="button" id="importBtn">Import CSV</button></section></div>`;
             return;
         }
         const views = { home: viewHome, history: viewHistory, due: viewDue, truck: viewTruck };
@@ -1908,27 +1960,13 @@
         if (shareObjectUrl) URL.revokeObjectURL(shareObjectUrl);
         shareObjectUrl = URL.createObjectURL(blob);
         openPhoto(shareObjectUrl, isAppleTouch() ? "Press and hold the image to save or share." : "Share image");
-        if (!isAppleTouch()) downloadBlob(blob, filename || "2003-toyota-tundra-t3.png");
-    }
-    function drawCover(ctx, image, x, y, w, h) {
-        const scale = Math.max(w / image.width, h / image.height);
-        const dw = image.width * scale;
-        const dh = image.height * scale;
-        ctx.drawImage(image, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+        if (!isAppleTouch()) downloadBlob(blob, filename || "my-tundra.png");
     }
     function shareFont() {
         return getComputedStyle(document.body).fontFamily;
     }
     function milesShareLabel() {
-        return (state.records.length || state.odometer != null) ? currentMiles().toLocaleString("en-US") : "—";
-    }
-    function whenImageReady(image) {
-        if (image.complete) return Promise.resolve(image);
-        return new Promise((resolve) => {
-            const done = () => resolve(image);
-            image.addEventListener("load", done, { once: true });
-            image.addEventListener("error", done, { once: true });
-        });
+        return hasMiles() ? currentMiles().toLocaleString("en-US") : "—";
     }
     function makeShareCanvas(width, height) {
         const canvas = document.createElement("canvas");
@@ -1968,18 +2006,6 @@
         ctx.fillStyle = "rgba(255,255,255,0.75)";
         ctx.font = "700 42px " + shareFont();
         ctx.fillText("mi", 72 + milesWidth + 18, H - 104);
-    }
-    function drawSharePhoto(ctx, W, H) {
-        if (sharePoster.complete && sharePoster.naturalWidth) {
-            try { drawCover(ctx, sharePoster, 0, 180, W, 720); } catch (err) {}
-        }
-        const shade = ctx.createLinearGradient(0, 860, 0, H);
-        shade.addColorStop(0, "rgba(0,0,0,0)");
-        shade.addColorStop(0.42, "rgba(0,0,0,0.7)");
-        shade.addColorStop(1, "#000000");
-        ctx.fillStyle = shade;
-        ctx.fillRect(0, 860, W, H - 860);
-        drawShareCaption(ctx, W, H);
     }
     function wrapShareText(ctx, text, maxWidth) {
         const words = String(text || "").split(/\s+/).filter(Boolean);
@@ -2054,19 +2080,8 @@
             shade.addColorStop(1, "#000000");
             ctx.fillStyle = shade;
             ctx.fillRect(0, 860, W, H - 860);
-            drawShareCaption(ctx, W, H);
-        } else {
-            drawSharePhoto(ctx, W, H);
         }
-        return canvas;
-    }
-    function buildTruckPhotoShareCard() {
-        const W = 1080;
-        const H = 1350;
-        const canvas = makeShareCanvas(W, H);
-        const ctx = canvas.getContext("2d");
-        fillShareStudio(ctx, W, H);
-        drawSharePhoto(ctx, W, H);
+        drawShareCaption(ctx, W, H);
         return canvas;
     }
     function buildHistoryShareCard() {
@@ -2129,7 +2144,7 @@
     }
     function buildDueShareCard() {
         const W = 1080;
-        const items = state.records.length ? buildSchedule(state.records, currentMiles()) : [];
+        const items = scheduleItems();
         const todo = attention(items);
         const done = items.filter((item) => item.status === "ok");
         const over = items.filter((item) => item.status === "overdue" || item.status === "open").length;
@@ -2148,7 +2163,7 @@
         const stats = [
             [String(over), "Overdue / open", "#FF6961"],
             [String(soon), "Soon / check", "#FFD60A"],
-            [String(done.length), "Handled", "#30D158"]
+            [String(done.length), "On track", "#30D158"]
         ];
         stats.forEach(([value, label, color], i) => {
             const x = 72 + i * 312;
@@ -2173,7 +2188,7 @@
             ctx.fillText("Nothing is due right now", 104, y + 62);
             ctx.fillStyle = "#8E8E93";
             ctx.font = "600 24px " + shareFont();
-            ctx.fillText("Dated items in this file are still ahead of the odometer.", 104, y + 106);
+            ctx.fillText("Everything on the schedule is still ahead of the odometer.", 104, y + 106);
         } else {
             todo.forEach((item) => {
                 const tone = dueShareTone(item.status);
@@ -2232,10 +2247,7 @@
         if (state.view === "due") {
             return { canvas: buildDueShareCard(), filename: "tundra-maintenance.png" };
         }
-        if (state.view === "truck") {
-            return { canvas: buildTruckPhotoShareCard(), filename: "2003-toyota-tundra-t3.png" };
-        }
-        return { canvas: buildShareCard(), filename: "2003-toyota-tundra-t3.png" };
+        return { canvas: buildShareCard(), filename: "my-tundra.png" };
     }
     function shareButtons() {
         return [...document.querySelectorAll(".js-share")];
@@ -2249,6 +2261,8 @@
     async function shareTruck() {
         const buttons = shareButtons();
         if (!buttons.length || buttons.some((button) => button.disabled)) return;
+        if (state.view === "due" && !scheduleItems().length) { toast("Set your odometer first"); return; }
+        if (state.view === "history" && !state.records.length) { toast("Log a service first"); return; }
         buttons.forEach((button) => {
             button.disabled = true;
             button.setAttribute("aria-busy", "true");
@@ -2256,9 +2270,6 @@
         buzz();
         let blob = null;
         try {
-            if (state.view === "truck" || (state.view === "home" && !(window.TundraHero3D && window.TundraHero3D.loaded))) {
-                await whenImageReady(sharePoster);
-            }
             const spec = shareSpec();
             blob = canvasToPngBlob(spec.canvas);
             const file = new File([blob], spec.filename, { type: "image/png" });
@@ -2558,9 +2569,9 @@
     function openTruck() {
         const identity = state.identity;
         openSheet(`<form id="truckForm" novalidate>
-                <p class="lead">The year stays on this device. A license plate is drawn on the front and back of the truck.</p>
+                <p class="lead">These details stay on this device. A license plate is drawn on the front and back of the truck.</p>
                 <div class="group">
-                    <label class="field"><span>Year</span><input id="truckYear" type="text" inputmode="numeric" autocomplete="off" maxlength="4" value="${esc(identity.year)}"></label>
+                    <label class="field"><span>Year</span><input id="truckYear" type="text" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="Optional" value="${esc(identity.year)}"></label>
                     <label class="field"><span>Name</span><input id="truckName" type="text" autocomplete="off" maxlength="32" autocapitalize="words" value="${esc(identity.name)}"></label>
                     <label class="field"><span>Plate</span><input id="truckPlate" type="text" autocomplete="off" maxlength="8" autocapitalize="characters" spellcheck="false" placeholder="Optional" value="${esc(identity.plate)}"></label>
                 </div>
@@ -2573,15 +2584,16 @@
         if (input) setTimeout(() => input.focus(), 50);
     }
     function openOdo() {
+        const recorded = maxMiles(state.records);
         openSheet(`<form id="odoForm" novalidate>
-                <p class="lead">Maintenance uses this mileage. Leave it blank to follow the latest receipt${state.records.length ? ", " + esc(milesText(maxMiles(state.records))) : ""}.</p>
+                <p class="lead">Upcoming maintenance is worked out from this mileage.${recorded ? " Leave it blank to follow the highest mileage in your records, " + esc(milesText(recorded)) + "." : ""}</p>
                 <div class="group">
-                    <label class="field"><span>Miles</span><input id="odoInput" type="text" inputmode="numeric" autocomplete="off" placeholder="${esc(maxMiles(state.records).toLocaleString("en-US"))}" value="${state.odometer != null ? state.odometer.toLocaleString("en-US") : ""}"></label>
+                    <label class="field"><span>Miles</span><input id="odoInput" type="text" inputmode="numeric" autocomplete="off" placeholder="${recorded ? esc(recorded.toLocaleString("en-US")) : "Current mileage"}" value="${state.odometer != null ? state.odometer.toLocaleString("en-US") : ""}"></label>
                 </div>
                 <p class="error" id="odoError" hidden></p>
                 <div class="actions">
                     <button class="btn full" type="submit">Save mileage</button>
-                    <button class="btn secondary full" type="button" id="clearOdo">Use the latest receipt</button>
+                    ${recorded ? `<button class="btn secondary full" type="button" id="clearOdo">Use my records</button>` : ""}
                 </div>
             </form>`, { head: sheetHead("Odometer") });
         const input = document.getElementById("odoInput");
@@ -2595,7 +2607,7 @@
         openSheet(`<form id="entryForm" data-id="${esc(r.id || "")}" novalidate autocomplete="off">
                 <div class="group">
                     <label class="field"><span>Date</span><input name="date" type="date" required value="${esc(r.date || localISO())}" max="${esc(localISO())}"></label>
-                    <label class="field"><span>Odometer</span><input name="miles" type="text" inputmode="numeric" placeholder="${esc(currentMiles().toLocaleString("en-US"))}" value="${r.miles != null ? esc(r.miles.toLocaleString("en-US")) : ""}"></label>
+                    <label class="field"><span>Odometer</span><input name="miles" type="text" inputmode="numeric" placeholder="${hasMiles() ? esc(currentMiles().toLocaleString("en-US")) : "At the visit"}" value="${r.miles != null ? esc(r.miles.toLocaleString("en-US")) : ""}"></label>
                     <label class="field"><span>Cost</span><input name="cost" type="text" inputmode="decimal" placeholder="$0.00" value="${r.cost != null ? esc(r.cost.toFixed(2)) : ""}"></label>
                 </div>
                 <div class="group">
@@ -2607,7 +2619,7 @@
                 <div class="quick" aria-label="Quick add">${QUICK.map(([label, cat]) => `<button type="button" data-quick="${esc(label)}" data-qcat="${esc(cat)}">+ ${esc(label)}</button>`).join("")}</div>
                 <p class="group-label">Notes</p>
                 <div class="group"><textarea name="notes" rows="3" placeholder="Anything the next shop should know" autocapitalize="sentences">${esc(r.notes || "")}</textarea></div>
-                <p class="hint">Write the door sticker as “Next service sticker: 92,000 mi or 06/2026” and the Due tab will use it.</p>
+                <p class="hint">Write the door sticker as “Next service sticker: 92,000 mi or 06/2027” and the Due tab will use it.</p>
                 <p class="error" id="entryError" hidden></p>
                 ${editing ? `<div class="actions"><button class="btn danger full" type="button" id="deleteEntry" data-id="${esc(r.id)}">Delete record</button></div>` : ""}
                 <datalist id="shops">${shops.map((s) => `<option value="${esc(s)}"></option>`).join("")}</datalist>
@@ -2630,16 +2642,18 @@
             <p class="group-label">Services</p>
             <ul class="svc-list">${(parts.length ? parts : [record.services || "Service"]).map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
             ${record.notes ? `<p class="group-label">Notes</p><div class="note-box">${esc(record.notes)}</div>` : ""}
-            ${record.added ? "" : `<p class="hint">From the included service history.</p>`}`,
+            ${record.added ? "" : `<p class="hint">From your imported CSV.</p>`}`,
             { head: `<div class="sheet-head"><button class="link" type="button" data-close>Done</button><h2>Service</h2>${record.added ? `<button class="link strong" type="button" data-edit="${esc(record.id)}">Edit</button>` : "<span></span>"}</div>` });
     }
     function openImport() {
-        openSheet(`<p class="lead">Use a CSV with Date, Service Provider, Mileage, Service Category, Services Performed, Cost, and Notes. The file replaces the imported history in this browser. Records you added with + are kept.</p>
+        const imported = state.base.length;
+        openSheet(`<p class="lead">Use a CSV with Date, Service Provider, Mileage, Service Category, Services Performed, Cost, and Notes. ${imported ? "The file replaces the history you imported before. " : ""}Records you add with + are kept.</p>
             <div class="group"><input class="file" id="csvFile" type="file" accept=".csv,text/csv" aria-label="CSV file"></div>
-            <p class="hint" id="importStatus">Choose the file exported from the maintenance spreadsheet.</p>
+            <p class="hint" id="importStatus">Write dates as YYYY-MM-DD, like 2026-03-15.</p>
             <div class="actions">
-                <button class="btn full" type="button" id="replaceHistory" disabled>Replace imported history</button>
-                <button class="btn secondary full" type="button" id="resetSeed">Reload the included history</button>
+                <button class="btn full" type="button" id="replaceHistory" disabled>${imported ? "Replace imported history" : "Import history"}</button>
+                <button class="btn secondary full" type="button" id="csvTemplate">Download a blank template</button>
+                ${imported ? `<button class="btn danger full" type="button" id="clearImported">Clear imported history</button>` : ""}
             </div>`, { head: sheetHead("History") });
     }
     function openPhoto(src, alt) {
@@ -2706,7 +2720,44 @@
         toast(existing ? "Service updated" : "Service saved");
     }
 
-    document.body.addEventListener("click", async (event) => {
+    function openDeleteTruck() {
+        const count = state.records.length;
+        openSheet(`<h2 class="big">Delete your truck?</h2>
+            <p class="lead">This erases all of your truck’s maintenance history from the app${count ? ", including " + count + (count === 1 ? " service record" : " service records") : ""}, along with its odometer, name, year, and plate. You’ll start over fresh. This can’t be undone.</p>
+            <div class="actions">
+                <button class="btn full" type="button" id="confirmDeleteTruck">Delete my truck</button>
+                <button class="btn secondary full" type="button" data-close>Keep my truck</button>
+            </div>`, { head: sheetHead("Delete truck") });
+    }
+    function deleteTruck() {
+        // The configurator look (PAINT_KEY, OPTIONS_KEY) is kept.
+        [STORE_KEY, ENTRIES_KEY, ODO_KEY, IDENTITY_KEY].forEach((key) => localStorage.removeItem(key));
+        state.base = [];
+        state.added = [];
+        state.source = "";
+        state.savedAt = "";
+        state.pending = null;
+        state.odometer = null;
+        state.identity = readIdentity();
+        state.query = "";
+        state.category = "All";
+        mergeRecords();
+        applyTruckPlate();
+        closeSheet();
+        buzz();
+        state.view = "home";
+        render();
+        toast("Truck deleted");
+    }
+    function clearOdometer() {
+        state.odometer = null;
+        localStorage.removeItem(ODO_KEY);
+        closeSheet();
+        render({ keepScroll: true });
+        toast(hasMiles() ? "Using your records" : "Odometer cleared");
+    }
+
+    document.body.addEventListener("click", (event) => {
         const t = event.target;
         if (t.closest("[data-close]")) { closeSheet(); return; }
         if (t.closest("#addBtn")) { openEntry(null); return; }
@@ -2730,7 +2781,11 @@
             if (target) target.scrollIntoView({ block: "start", behavior: reduceMotion.matches ? "auto" : "smooth" });
             return;
         }
-        if (t.closest("#importBtn")) { openImport(); return; }
+        if (t.closest("#importBtn, .js-import")) { openImport(); return; }
+        if (t.closest("#csvTemplate")) {
+            downloadBlob(new Blob([CSV_HEADER + "\n"], { type: "text/csv" }), "tundra-service-history.csv");
+            return;
+        }
         const cat = t.closest("[data-cat]");
         if (cat) {
             state.category = cat.dataset.cat;
@@ -2768,20 +2823,13 @@
             toast("Record deleted");
             return;
         }
-        const photo = t.closest("[data-photo]");
-        if (photo) { openPhoto(photo.dataset.photo, photo.dataset.alt); return; }
         if (t.closest("#closeViewer") || t.id === "viewer") {
             document.getElementById("viewer").hidden = true;
             return;
         }
-        if (t.closest("#clearOdo")) {
-            state.odometer = null;
-            localStorage.removeItem(ODO_KEY);
-            closeSheet();
-            render({ keepScroll: true });
-            toast("Using the latest receipt");
-            return;
-        }
+        if (t.closest("#clearOdo")) { clearOdometer(); return; }
+        if (t.closest("#deleteTruck")) { openDeleteTruck(); return; }
+        if (t.closest("#confirmDeleteTruck")) { deleteTruck(); return; }
         if (t.closest("#replaceHistory")) {
             if (!state.pending || !state.pending.length) return;
             saveRecords(state.pending, "import");
@@ -2792,16 +2840,17 @@
             toast("History imported");
             return;
         }
-        if (t.closest("#resetSeed")) {
-            try {
-                await loadSeed(true);
-                toast("Included history reloaded");
-            } catch (err) {
-                toast("The included history did not load");
-            }
+        if (t.closest("#clearImported")) {
+            if (!confirm("Clear the imported history? Records you added with + are kept.")) return;
+            localStorage.removeItem(STORE_KEY);
+            state.base = [];
+            state.source = "";
+            state.savedAt = "";
             state.pending = null;
+            mergeRecords();
             closeSheet();
             render();
+            toast("Imported history cleared");
         }
     });
     document.body.addEventListener("submit", (event) => {
@@ -2816,7 +2865,7 @@
             const raw = document.getElementById("odoInput").value.trim().replace(/[,\s]/g, "");
             const error = document.getElementById("odoError");
             if (!raw) {
-                document.getElementById("clearOdo").click();
+                clearOdometer();
                 return;
             }
             if (!/^\d+$/.test(raw) || Number(raw) > 999999) {
@@ -2872,7 +2921,7 @@
         state.pending = records;
         if (status) status.textContent = records.length
             ? records.length + " visits ready to save on this device."
-            : "That file has no dated visits. Check the Date column.";
+            : "That file has no dated visits. The Date column needs dates like 2026-03-15.";
         if (button) button.disabled = records.length === 0;
     });
     sheet.addEventListener("change", (event) => {
@@ -2932,38 +2981,24 @@
     }
     window.addEventListener("scroll", onScroll, { passive: true });
 
-    async function loadSeed(force) {
+    function loadImported() {
         const saved = readStore();
-        if (!force && saved && Array.isArray(saved.records) && saved.records.length && (saved.source === "import" || saved.version === SEED_VERSION)) {
+        if (saved && saved.source === "import" && Array.isArray(saved.records)) {
             state.base = saved.records;
-            state.source = saved.source || "seed";
+            state.source = saved.source;
             state.savedAt = saved.savedAt || "";
-            mergeRecords();
-            return;
+        } else {
+            // Earlier versions stored a bundled demo history here. Drop it.
+            localStorage.removeItem(STORE_KEY);
         }
-        const response = await fetch("data/service-history.csv", { cache: "no-cache" });
-        if (!response.ok) throw new Error("The included history did not load.");
-        const records = parseCsv(await response.text());
-        if (!records.length) throw new Error("The included history has no dated visits.");
-        saveRecords(records, "seed");
+        mergeRecords();
     }
-    async function init() {
+    function init() {
         const storedOdo = localStorage.getItem(ODO_KEY);
         if (storedOdo && /^\d+$/.test(storedOdo)) state.odometer = Number(storedOdo);
         state.identity = readIdentity();
         state.added = readEntries();
-        try {
-            await loadSeed(false);
-        } catch (err) {
-            const saved = readStore();
-            if (saved && saved.records && saved.records.length) {
-                state.base = saved.records;
-                state.source = saved.source || "seed";
-            } else if (!state.added.length) {
-                state.error = "The service history could not be loaded. Import a CSV to keep it on this device.";
-            }
-            mergeRecords();
-        }
+        loadImported();
         state.ready = true;
         render();
         if ("serviceWorker" in navigator) {

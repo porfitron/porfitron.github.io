@@ -1,4 +1,4 @@
-const CACHE = "tundra-shell-v123";
+const CACHE = "tundra-shell-v125";
 const ASSETS = [
   "./",
   "./index.html",
@@ -22,11 +22,10 @@ const ASSETS = [
   "./vendor/draco/draco_wasm_wrapper.js",
   "./vendor/utils/BufferGeometryUtils.js",
   "./vendor/controls/OrbitControls.js",
-  "./data/service-history.csv",
-  "./icons/icon-192.png",
-  "./icons/icon-512.png",
-  "./icons/apple-touch-icon.png",
-  "./icons/favicon-32.png"
+  "./icons/icon-192.png?v=2",
+  "./icons/icon-512.png?v=2",
+  "./icons/apple-touch-icon.png?v=2",
+  "./icons/favicon-32.png?v=2"
 ];
 
 self.addEventListener("install", (event) => {

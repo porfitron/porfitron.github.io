@@ -154,7 +154,7 @@ class TundraHero3D {
 
       const canvas = renderer.domElement;
       canvas.className = 'hero-canvas';
-      canvas.setAttribute('aria-label', 'Interactive 3D view of 2003 Toyota Tundra T3');
+      canvas.setAttribute('aria-label', 'Interactive 3D view of a Toyota Tundra');
       this.bindCanvasGestures(canvas);
 
       canvas.addEventListener('webglcontextlost', (e) => {
@@ -338,7 +338,7 @@ class TundraHero3D {
 
     this.host = heroEl;
     if (this.canvas.parentElement !== heroEl) {
-      // Insert canvas right after the fallback poster image so shade & copy stay on top
+      // Insert canvas before the shade so shade & copy stay on top
       const shade = heroEl.querySelector('.hero-shade');
       if (shade) heroEl.insertBefore(this.canvas, shade);
       else heroEl.prepend(this.canvas);
