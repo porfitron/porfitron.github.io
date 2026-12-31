@@ -6,26 +6,28 @@ import {
   DEFAULT_TRUCK_OPTIONS,
   buildStudioEnvironment,
   loadTundraModel,
+  tundraModelForYear,
+  readSavedTruckYear,
   loadT800Endoskeleton,
-  loadM2Pedestal,
   dressTundraScene,
   applyTundraConfig,
   applyLicensePlate,
   readSavedLicensePlate,
   normalizeTruckSetup,
-} from './tundra-kit.js?v=123';
+} from './tundra-kit.js?v=144';
 
 const PAINT_KEY = 'tundra.paint.v1';
 const OPTIONS_KEY = 'tundra.truck-options.v1';
 
-function readSavedSetup() {
+function readSavedSetup(variant) {
   try {
     return normalizeTruckSetup(
       localStorage.getItem(PAINT_KEY),
-      JSON.parse(localStorage.getItem(OPTIONS_KEY) || 'null')
+      JSON.parse(localStorage.getItem(OPTIONS_KEY) || 'null'),
+      variant
     );
   } catch (err) {
-    return normalizeTruckSetup(DEFAULT_CONFIG_ID, { ...DEFAULT_TRUCK_OPTIONS });
+    return normalizeTruckSetup(DEFAULT_CONFIG_ID, { ...DEFAULT_TRUCK_OPTIONS }, variant);
   }
 }
 
@@ -124,7 +126,12 @@ class TundraHero3D {
     this.reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     this.clock = new THREE.Clock();
     this.model = null;
-    const savedSetup = readSavedSetup();
+    this.truck = null;
+    this.trucks = new Map();
+    this.pendingTrucks = new Set();
+    this.figure = null;
+    this.variant = tundraModelForYear(readSavedTruckYear());
+    const savedSetup = readSavedSetup(this.variant);
     this.configId = savedSetup.paintId;
     this.options = savedSetup.options;
     this.plate = readSavedLicensePlate();
@@ -282,53 +289,89 @@ class TundraHero3D {
   }
 
   loadModel() {
-    if (this.loading || this.loaded || this.failed) return;
+    if (this.failed || !this.scene) return;
+    const variant = this.variant;
+    if (this.truck && this.truck.userData.tundraModel === variant) return;
+
+    const cached = this.trucks.get(variant);
+    if (cached) {
+      this.showTruck(cached);
+      return;
+    }
+    if (this.pendingTrucks.has(variant)) return;
+    this.pendingTrucks.add(variant);
     this.loading = true;
-    loadTundraModel({ assetBase: '.', dracoPath: DRACO_DECODER_PATH })
+    loadTundraModel({ assetBase: '.', dracoPath: DRACO_DECODER_PATH, variant })
       .then(({ model }) => {
-        this.model = model;
-        this.scene.add(model);
-        this.applyPlate(this.plate);
-        dressTundraScene(this.scene, '.').then(() => {
+        // Each body style keeps its own accessories and configurator state.
+        const truck = new THREE.Group();
+        truck.add(model);
+        applyLicensePlate(truck, this.plate);
+        dressTundraScene(truck, '.').then(() => {
+          if (this.truck !== truck) return;
           this.applyConfig(this.configId);
           this.applyPlate(this.plate);
           this.renderOnce();
         });
-        this.applyConfig(this.configId);
-        this.loaded = true;
-        this.loading = false;
-        this.resize();
-        this.renderOnce();
-        if (this.host) {
-          this.host.classList.add('has-3d');
-        }
-        this.syncLoop();
-        loadT800Endoskeleton({ assetBase: '.', dracoPath: DRACO_DECODER_PATH })
-          .then(({ figure }) => {
-            if (!this.scene) return;
-            this.scene.add(figure);
-            this.applyConfig(this.configId);
-            this.renderOnce();
-          })
-          .catch((err) => {
-            console.warn('TundraHero3D T-800 model failed to load:', err);
-          });
-        loadM2Pedestal({ assetBase: '.' })
-          .then(({ mount }) => {
-            if (!this.scene) return;
-            this.scene.add(mount);
-            this.applyConfig(this.configId);
-            this.renderOnce();
-          })
-          .catch((err) => {
-            console.warn('TundraHero3D M2 pedestal model failed to load:', err);
-          });
+        this.trucks.set(variant, truck);
+        this.settleLoad(variant);
+        if (this.variant !== variant) return;
+        this.showTruck(truck);
       })
       .catch((err) => {
         console.warn('TundraHero3D model failed to load:', err);
-        this.loading = false;
-        this.failed = true;
+        this.settleLoad(variant);
+        // Keep showing the previous truck if a swap fails.
+        if (!this.truck && this.variant === variant) this.failed = true;
       });
+  }
+
+  settleLoad(variant) {
+    this.pendingTrucks.delete(variant);
+    this.loading = this.pendingTrucks.size > 0;
+  }
+
+  showTruck(truck) {
+    if (this.truck) this.scene.remove(this.truck);
+    this.truck = truck;
+    this.model = truck.children[0];
+    this.scene.add(truck);
+    if (this.figure) truck.add(this.figure);
+    this.applyPlate(this.plate);
+    this.applyConfig(this.configId);
+    const firstLoad = !this.loaded;
+    this.loaded = true;
+    this.resize();
+    this.renderOnce();
+    if (this.host) {
+      this.host.classList.add('has-3d');
+    }
+    this.syncLoop();
+    if (!firstLoad) return;
+    loadT800Endoskeleton({ assetBase: '.', dracoPath: DRACO_DECODER_PATH })
+      .then(({ figure }) => {
+        if (!this.scene) return;
+        this.figure = figure;
+        this.truck.add(figure);
+        this.applyConfig(this.configId);
+        this.renderOnce();
+      })
+      .catch((err) => {
+        console.warn('TundraHero3D T-800 model failed to load:', err);
+      });
+  }
+
+  applyYear(year) {
+    const variant = tundraModelForYear(year);
+    if (variant !== this.variant) {
+      this.variant = variant;
+      // Trim availability depends on the body style, so re-read the saved look.
+      const savedSetup = readSavedSetup(variant);
+      this.configId = savedSetup.paintId;
+      this.options = savedSetup.options;
+    }
+    this.loadModel();
+    return this.variant;
   }
 
   mount(heroEl) {
@@ -448,35 +491,18 @@ class TundraHero3D {
     this.renderer.setSize(w, h, false);
   }
 
-  syncPackageFraming(custom) {
-    if (!this.camera || !this.controls || !this.defaultDistance) return;
-    if (this.framedCustom === custom) return;
-    this.framedCustom = custom;
-    if (custom === 'freedom') {
-      this.controls.maxDistance = this.defaultDistance * 1.4;
-      this.controls.target.set(0.0, 0.78, -0.12);
-      this.camera.position.set(5.25, 1.92, 6.25);
-    } else {
-      this.controls.maxDistance = this.defaultDistance * 1.16;
-      this.controls.target.set(0.0, 0.50, 0.05);
-      this.camera.position.set(4.75, 1.58, 5.65);
-    }
-    this.controls.update();
-  }
-
   applyConfig(configId, options) {
-    const setup = normalizeTruckSetup(configId, options || this.options);
+    const setup = normalizeTruckSetup(configId, options || this.options, this.variant);
     this.configId = setup.paintId;
     this.options = setup.options;
-    if (this.scene) applyTundraConfig(this.scene, this.configId, this.options);
-    this.syncPackageFraming(setup.options.custom);
+    if (this.truck) applyTundraConfig(this.truck, this.configId, this.options);
     this.renderOnce();
     return this.configId;
   }
 
   applyPlate(plate) {
     this.plate = plate || '';
-    if (this.scene) applyLicensePlate(this.scene, this.plate);
+    if (this.truck) applyLicensePlate(this.truck, this.plate);
     this.renderOnce();
     return this.plate;
   }

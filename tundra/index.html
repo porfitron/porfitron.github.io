@@ -28,7 +28,7 @@
       }
     }
     </script>
-    <script type="module" src="./hero3d.js?v=124"></script>
+    <script type="module" src="./hero3d.js?v=144"></script>
     <style>
         :root {
             color-scheme: dark;
@@ -1019,12 +1019,12 @@
     const TRIM_OPTIONS = [
         { id: "v8", label: "V8" },
         { id: "trd", label: "TRD" },
-        { id: "terminator", label: "Terminator" }
+        { id: "terminator", label: "Terminator", preFaceliftLabel: "Ironman" }
     ];
     const CUSTOM_OPTIONS = [
         { id: "overland", label: "Overland", bed: "bedCap" },
-        { id: "freedom", label: "Freedom", bed: "open" },
-        { id: "tundranator", label: "Tundranator", paintId: "black", bed: "open" }
+        { id: "heritage", label: "Heritage", bed: "open" },
+        { id: "tundranator", label: "Tundranator", preFaceliftLabel: "Trophy", paintId: "black", preFaceliftPaintId: "white", preFaceliftExclusive: true, bed: "open" }
     ];
     const TRD_COLORS = [
         { id: "black", label: "Black", swatch: "#111214" },
@@ -1256,9 +1256,12 @@
     function truckDisplayName() {
         return normalizeTruckName(state.identity && state.identity.name);
     }
-    function applyTruckPlate() {
+    function applyTruckIdentity() {
         if (window.TundraHero3D && window.TundraHero3D.applyPlate) {
             window.TundraHero3D.applyPlate(state.identity.plate);
+        }
+        if (window.TundraHero3D && window.TundraHero3D.applyYear) {
+            window.TundraHero3D.applyYear(state.identity.year);
         }
     }
     function addMonths(iso, count) {
@@ -2289,11 +2292,26 @@
         finishShare();
     }
 
+    function isPreFaceliftTruck() {
+        // Same years as tundraModelForYear in tundra-kit.js.
+        return /^200[0-2]$/.test((state.identity && state.identity.year) || "");
+    }
     function terminatorAllowed(paintId) {
-        return paintId === "black" || paintId === "jade";
+        // The pre-facelift Ironman edition is available in every paint.
+        return isPreFaceliftTruck() || paintId === "black" || paintId === "jade";
     }
     function customPackage(id) {
-        return CUSTOM_OPTIONS.find((option) => option.id === id) || null;
+        const pack = CUSTOM_OPTIONS.find((option) => option.id === id) || null;
+        if (pack && pack.preFaceliftPaintId && isPreFaceliftTruck()) return { ...pack, paintId: pack.preFaceliftPaintId };
+        return pack;
+    }
+    function isExclusivePackage(options) {
+        // Trophy stands alone: selecting it clears every other option.
+        const pack = customPackage(options && options.custom);
+        return Boolean(pack && pack.preFaceliftExclusive && isPreFaceliftTruck());
+    }
+    function shownBed(options) {
+        return isExclusivePackage(options) ? null : effectiveBed(options);
     }
     function effectivePaintId(paintId, options) {
         const pack = customPackage(options && options.custom);
@@ -2308,6 +2326,11 @@
         next.custom = customPackage(next.custom) ? next.custom : null;
         const customPaint = next.custom ? customPackage(next.custom).paintId || null : null;
         if (!terminatorAllowed(paintId) && !(customPaint && terminatorAllowed(customPaint))) next.terminator = false;
+        if (isExclusivePackage(next)) {
+            next.trd = false;
+            next.v8 = false;
+            next.terminator = false;
+        }
         if (next.terminator) {
             next.trd = false;
             next.v8 = false;
@@ -2345,7 +2368,8 @@
             else if (storedPaint === "terminator" || storedPaint === "terminator-jade") options.terminator = true;
             else if (storedPaint) options.terminator = false;
             if (TRD_COLORS.some((color) => color.id === storedOptions.trdColor)) options.trdColor = storedOptions.trdColor;
-            if (customPackage(storedOptions.custom)) options.custom = storedOptions.custom;
+            const storedCustom = storedOptions.custom === "freedom" ? "heritage" : storedOptions.custom;
+            if (customPackage(storedCustom)) options.custom = storedCustom;
         } else if (storedPaint === "terminator" || storedPaint === "terminator-jade") {
             options.terminator = true;
             options.v8 = false;
@@ -2411,6 +2435,9 @@
         return `<p class="group-label">Bed</p>
                 <div class="group truck-options" role="radiogroup" aria-label="Bed">${BED_OPTIONS.map((option) => `<label class="truck-option"><input type="radio" name="truck-bed" data-truck-bed="${esc(option.id)}"${option.id === selected ? " checked" : ""}><span>${esc(option.label)}</span></label>`).join("")}</div>`;
     }
+    function truckOptionLabel(option) {
+        return (isPreFaceliftTruck() && option.preFaceliftLabel) || option.label;
+    }
     function trimOptionsHtml(paintId, options) {
         const shownPaint = effectivePaintId(paintId, options);
         const terminatorOk = terminatorAllowed(shownPaint);
@@ -2419,16 +2446,16 @@
                 <div class="group truck-options">${TRIM_OPTIONS.map((option) => {
                     const disabled = option.id === "terminator" && !terminatorOk;
                     const checked = option.id === "terminator" ? terminatorOn : Boolean(options[option.id]);
-                    return `<label class="truck-option"><input type="checkbox" data-truck-option="${esc(option.id)}"${checked ? " checked" : ""}${disabled ? " disabled" : ""}><span>${esc(option.label)}</span></label>`;
+                    return `<label class="truck-option"><input type="checkbox" data-truck-option="${esc(option.id)}"${checked ? " checked" : ""}${disabled ? " disabled" : ""}><span>${esc(truckOptionLabel(option))}</span></label>`;
                 }).join("")}</div>
                 ${trdColorsHtml(options.trdColor, options.trd && !terminatorOn)}`;
     }
     function customOptionsHtml(selected) {
         return `<p class="group-label">Custom</p>
-                <div class="group truck-options">${CUSTOM_OPTIONS.map((option) => `<label class="truck-option"><input type="checkbox" data-truck-custom="${esc(option.id)}"${option.id === selected ? " checked" : ""}><span>${esc(option.label)}</span></label>`).join("")}</div>`;
+                <div class="group truck-options">${CUSTOM_OPTIONS.map((option) => `<label class="truck-option"><input type="checkbox" data-truck-custom="${esc(option.id)}"${option.id === selected ? " checked" : ""}><span>${esc(truckOptionLabel(option))}</span></label>`).join("")}</div>`;
     }
     function truckOptionsHtml(paintId, options) {
-        return `${bedOptionsHtml(effectiveBed(options))}${trimOptionsHtml(paintId, options)}${customOptionsHtml(options.custom)}`;
+        return `${bedOptionsHtml(shownBed(options))}${trimOptionsHtml(paintId, options)}${customOptionsHtml(options.custom)}`;
     }
     function syncPaintUi() {
         if (!paintSession) return;
@@ -2441,11 +2468,11 @@
         if (!paintSession) return;
         const options = paintSession.options;
         const shownPaint = effectivePaintId(paintSession.draft, options);
-        const shownBed = effectiveBed(options);
+        const bed = shownBed(options);
         const terminatorOk = terminatorAllowed(shownPaint);
         const terminatorOn = Boolean(options.terminator) && terminatorOk;
         sheet.querySelectorAll("[data-truck-bed]").forEach((input) => {
-            input.checked = input.dataset.truckBed === shownBed;
+            input.checked = input.dataset.truckBed === bed;
         });
         sheet.querySelectorAll("[data-truck-option]").forEach((input) => {
             const id = input.dataset.truckOption;
@@ -2508,6 +2535,7 @@
         if (!paintSession || !TRIM_OPTIONS.some((option) => option.id === id)) return;
         const shownPaint = effectivePaintId(paintSession.draft, paintSession.options);
         if (id === "terminator" && checked && !terminatorAllowed(shownPaint)) return;
+        if (checked && isExclusivePackage(paintSession.options)) adoptEffectiveLook();
         paintSession.options[id] = Boolean(checked);
         if (id === "terminator" && checked) {
             paintSession.options.trd = false;
@@ -2742,7 +2770,7 @@
         state.query = "";
         state.category = "All";
         mergeRecords();
-        applyTruckPlate();
+        applyTruckIdentity();
         closeSheet();
         buzz();
         state.view = "home";
@@ -2898,7 +2926,7 @@
                 plate: normalizePlate(plateRaw)
             };
             localStorage.setItem(IDENTITY_KEY, JSON.stringify(state.identity));
-            applyTruckPlate();
+            applyTruckIdentity();
             closeSheet();
             buzz();
             render({ keepScroll: true });

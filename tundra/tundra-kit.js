@@ -3,17 +3,28 @@ import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
 import { DRACOLoader } from './vendor/loaders/DRACOLoader.js';
 
 const MODEL_URL = './t3-tundra.glb';
+const PRE_FACELIFT_MODEL_FILE = 'tundra-2002.glb';
+const MODEL_FACELIFT = 'facelift';
+const MODEL_PRE_FACELIFT = 'pre-facelift';
+// Both models share the same cab and bed coordinates. Pinning the shorter
+// pre-facelift body to the facelift's centering offset keeps every
+// fixed-position accessory aligned.
+const FACELIFT_CENTER_OFFSET_Z = -0.017611729348807392;
+const PRE_FACELIFT_BUMPER_TRIM = 'Front_Bumper_Trim';
+const PRE_FACELIFT_GRILLE_TILT = -0.2;
+const PRE_FACELIFT_DECALS = {
+  T3_Grille_Badge: { x: 0.27, y: 0.982, z: 2.505 },
+  Ironman_Grille_Badge: { x: 0.27, y: 0.982, z: 2.511, yaw: 0.05 },
+  Toyota_Grille_Emblem: { x: 0, y: 0.987, z: 2.513 },
+  V8_Grille_Badge: { x: 0.32, y: 0.987, z: 2.501 },
+};
+const PRE_FACELIFT_FRONT_PLATE = { x: 0, y: 0.705, z: 2.634 };
 const T800_MODEL_URL = './t800-endoskeleton.glb';
 const T800_MODEL_NAME = 'T800_Endoskeleton';
-const M2_MODEL_URL = './m2hb-pedestal.glb';
-const M2_MODEL_NAME = 'M2HB_Pedestal';
 const DRACO_DECODER_PATH = './vendor/draco/';
 // Pickup-box inner floor sits near y=0.90; bed center is the midpoint of Pickup_Box.
 const T800_BED_POSITION = { x: 0, y: 0.902, z: -1.509 };
 const T800_BED_YAW = 30 * Math.PI / 180;
-const M2_BED_POSITION = { x: 0, y: 0.902, z: -1.509 };
-// Source model points the barrel along -X; yaw so the muzzle faces the tailgate.
-const M2_BED_YAW = -Math.PI / 2;
 
 const HIDDEN_UNDERBODY = /^(Engine|Air_Cleaner|Washer_Bottle|Engine_Fuse|Anti_Lock|AC_Compressor|Power_Brake|Master_Cylinder|Engine_Brain|Engine_Part_Battery|Alternator|Engine_Frame|Transmission|Rear_Drive_Shaft|Rear_Axle|R_Front_Knee|R_Axle|L_Front_Knee|L_Axle|Exhaust_System|Carrier_Assembly|Transfer_Case|Radiator)/i;
 
@@ -46,9 +57,12 @@ const TERMINATOR_PAINTS = new Set(['black', 'jade']);
 const BED_CHOICES = new Set(['open', 'tonneau', 'bedCap']);
 const CUSTOM_PACKAGES = {
   overland: { id: 'overland', bed: 'bedCap', bedCapPaintId: 'black', matte: true, stance: true },
-  freedom: { id: 'freedom', bed: 'open', matte: true },
+  heritage: { id: 'heritage', bed: 'open', matte: true },
   tundranator: { id: 'tundranator', paintId: 'black', bed: 'open', matte: true },
 };
+// On pre-facelift trucks the Tundranator option is the Trophy edition.
+const TROPHY_PACKAGE = { id: 'trophy', paintId: 'white', bed: 'open' };
+const LEGACY_CUSTOM_IDS = { freedom: 'heritage' };
 
 const DEFAULT_TRUCK_OPTIONS = {
   bed: 'tonneau',
@@ -75,16 +89,20 @@ function resolveTundraConfig(configId) {
   return TUNDRA_CONFIGS[resolvePaintId(configId)] || TUNDRA_CONFIGS[DEFAULT_CONFIG_ID];
 }
 
-function terminatorAllowed(paintId) {
+function terminatorAllowed(paintId, variant = MODEL_FACELIFT) {
+  // The pre-facelift Ironman edition is available in every paint.
+  if (variant === MODEL_PRE_FACELIFT) return true;
   return TERMINATOR_PAINTS.has(resolvePaintId(paintId));
 }
 
 function resolveCustomId(value) {
+  if (LEGACY_CUSTOM_IDS[value]) return LEGACY_CUSTOM_IDS[value];
   return CUSTOM_PACKAGES[value] ? value : null;
 }
 
-function resolveCustomPackage(options) {
+function resolveCustomPackage(options, variant = MODEL_FACELIFT) {
   const id = resolveCustomId(options && options.custom);
+  if (id === 'tundranator' && variant === MODEL_PRE_FACELIFT) return TROPHY_PACKAGE;
   return id ? CUSTOM_PACKAGES[id] : null;
 }
 
@@ -95,7 +113,7 @@ function resolveBedChoice(options) {
   return DEFAULT_TRUCK_OPTIONS.bed;
 }
 
-function resolveTruckOptions(options, paintId) {
+function resolveTruckOptions(options, paintId, variant = MODEL_FACELIFT) {
   const src = options && typeof options === 'object' ? options : null;
   const rawPaint = paintId || null;
   const migratedTerminator = rawPaint === 'terminator' || rawPaint === 'terminator-jade';
@@ -106,7 +124,7 @@ function resolveTruckOptions(options, paintId) {
   else terminator = false;
   const custom = resolveCustomId(src && src.custom);
   const customPaint = custom ? CUSTOM_PACKAGES[custom].paintId || null : null;
-  if (terminator && !terminatorAllowed(rawPaint || DEFAULT_CONFIG_ID) && !(customPaint && terminatorAllowed(customPaint))) {
+  if (terminator && !terminatorAllowed(rawPaint || DEFAULT_CONFIG_ID, variant) && !(customPaint && terminatorAllowed(customPaint, variant))) {
     terminator = false;
   }
 
@@ -132,16 +150,16 @@ function resolveTruckOptions(options, paintId) {
   };
 }
 
-function normalizeTruckSetup(paintId, options) {
+function normalizeTruckSetup(paintId, options, variant = MODEL_FACELIFT) {
   return {
     paintId: resolvePaintId(paintId),
-    options: resolveTruckOptions(options, paintId),
+    options: resolveTruckOptions(options, paintId, variant),
   };
 }
 
-function resolveEffectiveTruckSetup(paintId, options) {
-  const setup = normalizeTruckSetup(paintId, options);
-  const pack = resolveCustomPackage(setup.options);
+function resolveEffectiveTruckSetup(paintId, options, variant = MODEL_FACELIFT) {
+  const setup = normalizeTruckSetup(paintId, options, variant);
+  const pack = resolveCustomPackage(setup.options, variant);
   if (!pack) {
     return {
       paintId: setup.paintId,
@@ -153,8 +171,8 @@ function resolveEffectiveTruckSetup(paintId, options) {
     };
   }
   const packPaint = pack.paintId || setup.paintId;
-  const effectiveOptions = resolveTruckOptions({ ...setup.options, bed: pack.bed }, packPaint);
-  effectiveOptions.custom = pack.id;
+  const effectiveOptions = resolveTruckOptions({ ...setup.options, bed: pack.bed }, packPaint, variant);
+  effectiveOptions.custom = setup.options.custom;
   return {
     paintId: packPaint,
     options: effectiveOptions,
@@ -596,6 +614,7 @@ function createToyotaTailgateTexture(rgb) {
   ctx.drawImage(probe, -((minX + maxX + 1) / 2), -((minY + maxY + 1) / 2));
   ctx.restore();
   const texture = new THREE.CanvasTexture(canvas);
+  texture.userData.glyphWidth = (glyphW * scale) / canvas.width;
   texture.needsUpdate = true;
   return prepareDecalTexture(texture);
 }
@@ -629,13 +648,13 @@ function addToyotaTailgateLetters(scene) {
   scene.add(createToyotaTailgateLetters(texture));
 }
 
-function applyToyotaTailgateLetters(scene, paintId, options, showT3Look, visible) {
+function applyToyotaTailgateLetters(scene, paintId, options, showT3Look, visible, forcedRgb = null) {
   addToyotaTailgateLetters(scene);
   const mesh = scene.getObjectByName(TOYOTA_TAILGATE_LETTERS.name);
   if (!mesh || !mesh.material) return;
   mesh.visible = Boolean(visible);
   if (!mesh.visible) return;
-  const rgb = toyotaTailgateLetterRgb(paintId, options, showT3Look);
+  const rgb = forcedRgb || toyotaTailgateLetterRgb(paintId, options, showT3Look);
   const key = rgb.join(',');
   if (scene.userData.toyotaTailgateColor !== key) {
     const texture = createToyotaTailgateTexture(rgb);
@@ -1314,7 +1333,56 @@ function buildStudioEnvironment(renderer) {
   return rt.texture;
 }
 
-function prepareTundraModel(model) {
+function tundraModelForYear(year) {
+  const value = String(year ?? '').trim();
+  return /^200[0-2]$/.test(value) ? MODEL_PRE_FACELIFT : MODEL_FACELIFT;
+}
+
+function isPreFacelift(scene) {
+  return Boolean(scene && scene.userData && scene.userData.tundraModel === MODEL_PRE_FACELIFT);
+}
+
+// Map the pre-facelift front end onto the part names the configurator expects,
+// and turn its chrome trim into paintable surfaces.
+function adaptPreFaceliftModel(model) {
+  const headlamp = model.getObjectByName('R_Headlamp');
+  if (headlamp) {
+    headlamp.traverse((obj) => {
+      obj.name = obj.name.replace('R_Headlamp', 'L_Headlamp001');
+    });
+  }
+
+  const bumper = model.getObjectByName('Front_Bumper');
+  const bumperPaint = model.getObjectByName('Front_Bumper_1');
+  const bumperTrim = model.getObjectByName('Front_Bumper_2');
+  const grilleTrim = model.getObjectByName('Grille_1');
+  const grilleBack = model.getObjectByName('Grille_2');
+  const paintTemplate = bumperPaint && bumperPaint.material;
+  const makePaintable = (mesh, name) => {
+    if (!mesh || !paintTemplate) return;
+    mesh.material = paintTemplate.clone();
+    mesh.material.name = name;
+  };
+
+  if (grilleTrim && grilleBack) {
+    makePaintable(grilleTrim, 'Grille_carpaint_prefacelift');
+    grilleTrim.name = 'Grille_2';
+    grilleBack.name = 'Grille_1';
+  }
+  if (bumper && bumperPaint && bumperTrim) {
+    makePaintable(bumperTrim, 'Front_Bumper_carpaint_trim');
+    bumper.name = 'Front_Bumper_Group';
+    bumperPaint.name = 'Front_Bumper';
+    bumperTrim.name = PRE_FACELIFT_BUMPER_TRIM;
+    // The configurator supplies its own front plate.
+    for (const child of [...bumper.children]) {
+      if (/licplate/i.test((child.material && child.material.name) || '')) bumper.remove(child);
+    }
+  }
+}
+
+function prepareTundraModel(model, variant = MODEL_FACELIFT) {
+  if (variant === MODEL_PRE_FACELIFT) adaptPreFaceliftModel(model);
   model.traverse((obj) => {
     if (HIDDEN_UNDERBODY.test(obj.name || '')) {
       obj.visible = false;
@@ -1382,6 +1450,8 @@ function prepareTundraModel(model) {
   model.position.x -= center.x;
   model.position.z -= center.z;
   model.position.y -= box.min.y;
+  if (variant === MODEL_PRE_FACELIFT) model.position.z = FACELIFT_CENTER_OFFSET_Z;
+  model.userData.tundraModel = variant;
   model.updateMatrixWorld(true);
   return size;
 }
@@ -1406,11 +1476,222 @@ function addBedDecals(scene, assetBase = '.', onReady) {
   );
 }
 
+function fitGrilleDecal(scene, mesh) {
+  const fit = isPreFacelift(scene) && PRE_FACELIFT_DECALS[mesh.name];
+  if (!fit) return mesh;
+  mesh.position.set(fit.x, fit.y, fit.z);
+  mesh.rotation.x = PRE_FACELIFT_GRILLE_TILT;
+  if (fit.yaw) mesh.rotation.y = fit.yaw;
+  return mesh;
+}
+
+// Inner opening of the pre-facelift grille frame, as [y, half width].
+const IRONMAN_SCREEN_ROWS = [
+  [0.886, 0.418],
+  [0.894, 0.431],
+  [0.910, 0.434],
+  [0.940, 0.430],
+  [0.980, 0.425],
+  [1.020, 0.418],
+  [1.050, 0.410],
+  [1.072, 0.401],
+  [1.082, 0.380],
+];
+const IRONMAN_SCREEN_CELL = 0.0135;
+
+function createHoneycombTexture(width, height) {
+  const scale = 1600;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#2c2e32';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const radius = IRONMAN_SCREEN_CELL * scale;
+  const stepX = radius * 1.5;
+  const stepY = radius * Math.sqrt(3);
+  const hex = (cx, cy, r) => {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const angle = (Math.PI / 3) * i;
+      ctx.lineTo(cx + r * Math.cos(angle), cy + r * Math.sin(angle));
+    }
+    ctx.closePath();
+    ctx.fill();
+  };
+  for (let col = -1; col * stepX < canvas.width + radius; col++) {
+    for (let row = -1; row * stepY < canvas.height + stepY; row++) {
+      const cx = col * stepX;
+      const cy = row * stepY + (col % 2 ? stepY / 2 : 0);
+      ctx.fillStyle = '#16171a';
+      hex(cx, cy, radius * 0.88);
+      ctx.fillStyle = '#000000';
+      hex(cx, cy + radius * 0.06, radius * 0.76);
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  return texture;
+}
+
+function addIronmanGrilleScreen(scene) {
+  if (scene.getObjectByName('Ironman_Grille_Screen')) return;
+  const rows = IRONMAN_SCREEN_ROWS;
+  const cols = 32;
+  const yMin = rows[0][0];
+  const height = rows[rows.length - 1][0] - yMin;
+  const width = 0.88;
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+  rows.forEach(([y, half], r) => {
+    for (let c = 0; c <= cols; c++) {
+      const x = half * ((c / cols) * 2 - 1);
+      // Follows the grille's rake and curve, just ahead of the slats.
+      const z = 2.512 - 0.2 * (y - 0.97) - 0.1 * x * x;
+      positions.push(x, y, z);
+      uvs.push(x / width + 0.5, (y - yMin) / height);
+      if (r > 0 && c > 0) {
+        const i = r * (cols + 1) + c;
+        indices.push(i - cols - 2, i - cols - 1, i, i - cols - 2, i, i - 1);
+      }
+    }
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+
+  const texture = createHoneycombTexture(width, height);
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+    map: texture,
+    bumpMap: texture,
+    bumpScale: 1.5,
+    roughness: 0.5,
+    metalness: 0.35,
+    side: THREE.DoubleSide,
+  }));
+  mesh.name = 'Ironman_Grille_Screen';
+  mesh.visible = false;
+  scene.add(mesh);
+}
+
+function addIronmanBedDecals(scene, assetBase = '.', onReady) {
+  new THREE.TextureLoader().load(
+    resolveAsset(assetBase, 'ironman-bed-decal.png'),
+    (texture) => {
+      const map = prepareDecalTexture(texture);
+      [1, -1].forEach((side) => {
+        const mesh = createBedsideDecal(side, map, {
+          name: 'Ironman_Bed_Decal',
+          height: 0.15,
+          y: 1.09,
+          z: -2.04,
+        });
+        mesh.visible = false;
+        scene.add(mesh);
+      });
+      if (onReady) onReady();
+    },
+    undefined,
+    () => {
+      if (onReady) onReady();
+    }
+  );
+}
+
+function addIronmanGrilleBadge(scene, assetBase = '.', onReady) {
+  new THREE.TextureLoader().load(
+    resolveAsset(assetBase, 'trd-grille-badge.png'),
+    (texture) => {
+      const mesh = fitGrilleDecal(scene, createGrilleDecal(prepareDecalTexture(texture), {
+        name: 'Ironman_Grille_Badge',
+        width: 0.19,
+        ...PRE_FACELIFT_DECALS.Ironman_Grille_Badge,
+      }));
+      mesh.visible = false;
+      scene.add(mesh);
+      if (onReady) onReady();
+    },
+    undefined,
+    () => {
+      if (onReady) onReady();
+    }
+  );
+}
+
+// White BFGoodrich sidewall lettering, painted into the tire material so it
+// follows the tire when the Overland stance resizes it.
+function addIronmanTireLetters(scene, assetBase = '.', onReady) {
+  const finish = () => { if (onReady) onReady(); };
+  const cache = overlandCache(scene);
+  const tire = scene.getObjectByName('Tire');
+  const stock = cache && cache.geometries.Tire;
+  if (!stock || !tire.material || Array.isArray(tire.material)) {
+    finish();
+    return;
+  }
+  new THREE.TextureLoader().load(
+    resolveAsset(assetBase, 'ironman-tire-letters.png'),
+    (texture) => {
+      texture.anisotropy = 8;
+      const pos = stock.attributes.position;
+      const coords = new Float32Array(pos.count * 3);
+      const point = new THREE.Vector3();
+      tire.updateMatrixWorld(true);
+      for (let i = 0; i < pos.count; i++) {
+        point.fromBufferAttribute(pos, i).applyMatrix4(tire.matrixWorld);
+        const wheel = nearestWheel(cache.wheels, point);
+        const side = wheel.center.x >= 0 ? 1 : -1;
+        const span = wheel.radius * 2;
+        // Text reads left to right from outside the truck on both sides.
+        coords[i * 3] = 0.5 - (side * (point.z - wheel.center.z)) / span;
+        coords[i * 3 + 1] = 0.5 + (point.y - wheel.center.y) / span;
+        coords[i * 3 + 2] = side * (point.x - wheel.center.x);
+      }
+      const attribute = new THREE.BufferAttribute(coords, 3);
+      stock.setAttribute('tireLetters', attribute);
+      if (tire.geometry !== stock) tire.geometry.setAttribute('tireLetters', attribute.clone());
+
+      const mat = tire.material;
+      const strength = { value: 0 };
+      scene.userData.ironmanTireLetters = strength;
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uTireLetters = { value: texture };
+        shader.uniforms.uTireLettersOn = strength;
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nattribute vec3 tireLetters;\nvarying vec3 vTireLetters;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTireLetters = tireLetters;');
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform sampler2D uTireLetters;\nuniform float uTireLettersOn;\nvarying vec3 vTireLetters;')
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+float tireInk = texture2D(uTireLetters, vTireLetters.xy).r * uTireLettersOn * step(0.1, vTireLetters.z);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92), tireInk);`
+          )
+          .replace(
+            '#include <emissivemap_fragment>',
+            '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.3) * tireInk;'
+          );
+      };
+      mat.customProgramCacheKey = () => 'ironman-tire-letters';
+      mat.needsUpdate = true;
+      finish();
+    },
+    undefined,
+    finish
+  );
+}
+
 function addGrilleBadge(scene, assetBase = '.', onReady) {
   new THREE.TextureLoader().load(
     resolveAsset(assetBase, 't3-grille-badge.png'),
     (texture) => {
-      scene.add(createGrilleBadge(prepareDecalTexture(texture)));
+      scene.add(fitGrilleDecal(scene, createGrilleBadge(prepareDecalTexture(texture))));
       if (onReady) onReady();
     },
     undefined,
@@ -1431,7 +1712,7 @@ function addFactoryGrilleBadges(scene, assetBase = '.', onReady) {
     loader.load(
       resolveAsset(assetBase, file),
       (texture) => {
-        const mesh = createMesh(prepareDecalTexture(texture));
+        const mesh = fitGrilleDecal(scene, createMesh(prepareDecalTexture(texture)));
         mesh.visible = false;
         scene.add(mesh);
         done();
@@ -1445,7 +1726,7 @@ function addFactoryGrilleBadges(scene, assetBase = '.', onReady) {
     resolveAsset(assetBase, 'v8-grille-badge.png'),
     (texture) => {
       const map = prepareDecalTexture(texture);
-      const grille = createV8Badge(map);
+      const grille = fitGrilleDecal(scene, createV8Badge(map));
       const tailgate = createV8TailgateBadge(map);
       grille.visible = false;
       tailgate.visible = false;
@@ -1457,17 +1738,17 @@ function addFactoryGrilleBadges(scene, assetBase = '.', onReady) {
   );
 }
 
-function loadTundraModel({ assetBase = '.', dracoPath = './vendor/draco/' } = {}) {
+function loadTundraModel({ assetBase = '.', dracoPath = './vendor/draco/', variant = MODEL_FACELIFT } = {}) {
   return new Promise((resolve, reject) => {
     const dracoLoader = new DRACOLoader();
     dracoLoader.setDecoderPath(dracoPath);
     const loader = new GLTFLoader();
     loader.setDRACOLoader(dracoLoader);
     loader.load(
-      resolveAsset(assetBase, 't3-tundra.glb'),
+      resolveAsset(assetBase, variant === MODEL_PRE_FACELIFT ? PRE_FACELIFT_MODEL_FILE : 't3-tundra.glb'),
       (gltf) => {
         const model = gltf.scene;
-        const size = prepareTundraModel(model);
+        const size = prepareTundraModel(model, variant);
         resolve({ model, size, dracoLoader });
       },
       undefined,
@@ -1523,68 +1804,6 @@ function applyT800Visibility(scene, visible) {
   if (figure) figure.visible = Boolean(visible);
 }
 
-function applyM2PedestalFinish(root) {
-  root.traverse((obj) => {
-    if (!obj.isMesh) return;
-    obj.castShadow = false;
-    obj.receiveShadow = false;
-    const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
-    for (const mat of materials) {
-      if (!mat) continue;
-      mat.metalness = 0.74;
-      mat.roughness = 0.36;
-      mat.side = THREE.DoubleSide;
-      mat.needsUpdate = true;
-    }
-  });
-}
-
-function prepareM2Pedestal(root) {
-  const drop = [];
-  root.traverse((obj) => {
-    if (obj.name === 'Chris' || obj.name === 'Active_View' || obj.name === 'Active View') drop.push(obj);
-  });
-  for (const obj of drop) {
-    if (obj.parent) obj.parent.remove(obj);
-  }
-  applyM2PedestalFinish(root);
-  root.updateMatrixWorld(true);
-  const pedestal = root.getObjectByName('M25_Pedestal_Mount') || root;
-  const box = new THREE.Box3().setFromObject(pedestal);
-  const center = box.getCenter(new THREE.Vector3());
-  root.position.x -= center.x;
-  root.position.z -= center.z;
-  root.position.y -= box.min.y;
-  root.updateMatrixWorld(true);
-}
-
-function loadM2Pedestal({ assetBase = '.' } = {}) {
-  return new Promise((resolve, reject) => {
-    const loader = new GLTFLoader();
-    loader.load(
-      resolveAsset(assetBase, 'm2hb-pedestal.glb'),
-      (gltf) => {
-        const model = gltf.scene;
-        prepareM2Pedestal(model);
-        const mount = new THREE.Group();
-        mount.name = M2_MODEL_NAME;
-        mount.add(model);
-        mount.position.set(M2_BED_POSITION.x, M2_BED_POSITION.y, M2_BED_POSITION.z);
-        mount.rotation.y = M2_BED_YAW;
-        mount.visible = false;
-        resolve({ mount });
-      },
-      undefined,
-      reject
-    );
-  });
-}
-
-function applyM2PedestalVisibility(scene, visible) {
-  const mount = scene.getObjectByName(M2_MODEL_NAME);
-  if (mount) mount.visible = Boolean(visible);
-}
-
 const OVERLAND_RIM_SCALE = 1.08;
 const OVERLAND_TIRE_WIDTH_SCALE = 1.28;
 const OVERLAND_TIRE_RADIUS_SCALE = 1.16;
@@ -1600,6 +1819,9 @@ const OVERLAND_ACCESSORY_NAMES = new Set([
   'TRD_Bed_Decal',
   'T3_Bed_Decal',
   'T3_Grille_Badge',
+  'Ironman_Grille_Badge',
+  'Ironman_Grille_Screen',
+  'Ironman_Bed_Decal',
   'Toyota_Tailgate_Letters',
   'Front_License_Plate',
   'Rear_License_Plate',
@@ -1621,6 +1843,15 @@ function normalizeLicensePlate(value) {
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 8);
+}
+
+function readSavedTruckYear() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(LICENSE_PLATE_KEY) || 'null');
+    return (stored && stored.year) || '';
+  } catch (err) {
+    return '';
+  }
 }
 
 function readSavedLicensePlate() {
@@ -1700,7 +1931,11 @@ function createLicensePlateMesh(name, placement, rear) {
 
 function ensureLicensePlates(scene) {
   if (!scene.getObjectByName('Front_License_Plate')) {
-    scene.add(createLicensePlateMesh('Front_License_Plate', FRONT_LICENSE_PLATE, false));
+    scene.add(createLicensePlateMesh(
+      'Front_License_Plate',
+      isPreFacelift(scene) ? PRE_FACELIFT_FRONT_PLATE : FRONT_LICENSE_PLATE,
+      false
+    ));
   }
   if (!scene.getObjectByName('Rear_License_Plate')) {
     scene.add(createLicensePlateMesh('Rear_License_Plate', REAR_LICENSE_PLATE, true));
@@ -1719,6 +1954,7 @@ function ensureLicensePlates(scene) {
 function applyLicensePlate(scene, plate) {
   if (!scene) return '';
   const text = normalizeLicensePlate(plate);
+  syncTundraModelVariant(scene);
   ensureLicensePlates(scene);
   const previous = scene.userData.licensePlateTexture;
   const texture = text ? createLicensePlateTexture(text) : null;
@@ -2005,8 +2241,9 @@ function flattenOverlandTireContacts(scene) {
 }
 
 const FENDER_FLARE_MESHES = ['L_Fender', 'R_Fender', 'L_Quarter_Panel_1', 'R_Quarter_Panel_1'];
-const OVERLAND_BLACK_BUMPERS = ['Front_Bumper', 'Rear_Bumper_1', 'Rear_Bumper_2'];
-const BASE_CHROME_TRIM_MESHES = ['L_Door_Mirror_1', 'R_Door_Mirror_1', 'Rear_Bumper_3'];
+const OVERLAND_BLACK_BUMPERS = ['Front_Bumper', PRE_FACELIFT_BUMPER_TRIM, 'Rear_Bumper_1', 'Rear_Bumper_2'];
+// The pre-facelift truck came with a chrome grille and lower bumper.
+const BASE_CHROME_TRIM_MESHES = ['L_Door_Mirror_1', 'R_Door_Mirror_1', 'Rear_Bumper_3', PRE_FACELIFT_BUMPER_TRIM];
 const FLARE_ANGLE_BINS = 48;
 
 function meshWorldXYZ(mesh, x, y, z) {
@@ -2254,7 +2491,7 @@ function restoreTrimMaterial(mat, base) {
   mat.roughness = base.roughness;
 }
 
-function applyBaseChromeTrim(scene, enabled) {
+function applyBaseChromeTrim(scene, enabled, keepTrimChrome = enabled) {
   for (const name of BASE_CHROME_TRIM_MESHES) {
     const mesh = scene.getObjectByName(name);
     if (!mesh || !mesh.material) continue;
@@ -2265,7 +2502,7 @@ function applyBaseChromeTrim(scene, enabled) {
         mesh.userData.baseTrimReady = true;
         mesh.userData.baseTrimBase = snapshotTrimMaterial(mat);
       }
-      if (enabled) applyChromeFinish(mat);
+      if (keepTrimChrome) applyChromeFinish(mat);
       else if (name === 'Rear_Bumper_3' && mesh.userData.baseTrimBase) {
         restoreTrimMaterial(mat, mesh.userData.baseTrimBase);
       }
@@ -2273,6 +2510,10 @@ function applyBaseChromeTrim(scene, enabled) {
     }
   }
   const grille = scene.getObjectByName('Grille_2');
+  if (enabled && grille && isPreFacelift(scene) && Array.isArray(grille.material)) {
+    applyChromeFinish(grille.material[0]);
+    grille.material[0].needsUpdate = true;
+  }
   const louverMat = grille && Array.isArray(grille.material) ? grille.material[1] : null;
   if (louverMat) {
     if (enabled) applyChromeFinish(louverMat);
@@ -2398,6 +2639,7 @@ function frontFogLensMeshes(scene) {
       const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
       const matName = ((mat && mat.name) || '').toLowerCase();
       if (FRONT_FOG_LENS_MATS.has(matName)) meshes.push(obj);
+      else if (isPreFacelift(scene) && /front_lamp_(chrome|clearglass)/.test(matName)) meshes.push(obj);
     });
   }
   return meshes;
@@ -2419,6 +2661,7 @@ function applyFrontFogLights(scene, enabled) {
     const mat = mesh.material;
     if (enabled) {
       mat.color.copy(FOG_LIGHT_YELLOW);
+      if (isPreFacelift(scene) && mat.transparent) mat.opacity = 0.7;
       mat.needsUpdate = true;
     } else {
       restoreLensMaterial(mat, mesh.userData.fogLightBase);
@@ -2951,7 +3194,7 @@ function applyWindshieldCrackVisibility(scene, visible) {
   if (crack) crack.visible = Boolean(visible);
 }
 
-const FREEDOM_SEAM_MESHES = new Set([
+const HERITAGE_SEAM_MESHES = new Set([
   'Hood_1',
   'L_Fender',
   'R_Fender',
@@ -2966,28 +3209,29 @@ const FREEDOM_SEAM_MESHES = new Set([
   'Pickup_Box_1',
   'Tailgate_1',
   'Front_Bumper',
+  PRE_FACELIFT_BUMPER_TRIM,
   'Rear_Bumper_1',
 ]);
-const FREEDOM_SEAM_CELL = 0.03;
-const FREEDOM_SEAM_MAX_DIST = 0.048;
-const FREEDOM_SEAM_SEARCH = 2;
+const HERITAGE_SEAM_CELL = 0.03;
+const HERITAGE_SEAM_MAX_DIST = 0.048;
+const HERITAGE_SEAM_SEARCH = 2;
 
-function collectFreedomSeamMeshes(scene) {
+function collectHeritageSeamMeshes(scene) {
   const meshes = [];
   scene.traverse((obj) => {
-    if (obj.isMesh && FREEDOM_SEAM_MESHES.has(obj.name) && obj.geometry && obj.geometry.attributes.position) {
+    if (obj.isMesh && HERITAGE_SEAM_MESHES.has(obj.name) && obj.geometry && obj.geometry.attributes.position) {
       meshes.push(obj);
     }
   });
   return meshes;
 }
 
-function freedomSeamHashKey(ix, iy, iz) {
+function heritageSeamHashKey(ix, iy, iz) {
   return `${ix},${iy},${iz}`;
 }
 
-function bakeFreedomSeamDistances(scene) {
-  const meshes = collectFreedomSeamMeshes(scene);
+function bakeHeritageSeamDistances(scene) {
+  const meshes = collectHeritageSeamMeshes(scene);
   scene.updateMatrixWorld(true);
   const hash = new Map();
   const world = new THREE.Vector3();
@@ -2995,10 +3239,10 @@ function bakeFreedomSeamDistances(scene) {
     const position = mesh.geometry.attributes.position;
     for (let i = 0; i < position.count; i++) {
       world.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
-      const key = freedomSeamHashKey(
-        Math.floor(world.x / FREEDOM_SEAM_CELL),
-        Math.floor(world.y / FREEDOM_SEAM_CELL),
-        Math.floor(world.z / FREEDOM_SEAM_CELL)
+      const key = heritageSeamHashKey(
+        Math.floor(world.x / HERITAGE_SEAM_CELL),
+        Math.floor(world.y / HERITAGE_SEAM_CELL),
+        Math.floor(world.z / HERITAGE_SEAM_CELL)
       );
       let bucket = hash.get(key);
       if (!bucket) {
@@ -3009,20 +3253,20 @@ function bakeFreedomSeamDistances(scene) {
     }
   });
 
-  const maxDistSq = FREEDOM_SEAM_MAX_DIST * FREEDOM_SEAM_MAX_DIST;
+  const maxDistSq = HERITAGE_SEAM_MAX_DIST * HERITAGE_SEAM_MAX_DIST;
   meshes.forEach((mesh, meshIndex) => {
     const position = mesh.geometry.attributes.position;
     const seamDist = new Float32Array(position.count);
     for (let i = 0; i < position.count; i++) {
       world.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
-      const ix = Math.floor(world.x / FREEDOM_SEAM_CELL);
-      const iy = Math.floor(world.y / FREEDOM_SEAM_CELL);
-      const iz = Math.floor(world.z / FREEDOM_SEAM_CELL);
+      const ix = Math.floor(world.x / HERITAGE_SEAM_CELL);
+      const iy = Math.floor(world.y / HERITAGE_SEAM_CELL);
+      const iz = Math.floor(world.z / HERITAGE_SEAM_CELL);
       let best = maxDistSq;
-      for (let dx = -FREEDOM_SEAM_SEARCH; dx <= FREEDOM_SEAM_SEARCH; dx++) {
-        for (let dy = -FREEDOM_SEAM_SEARCH; dy <= FREEDOM_SEAM_SEARCH; dy++) {
-          for (let dz = -FREEDOM_SEAM_SEARCH; dz <= FREEDOM_SEAM_SEARCH; dz++) {
-            const bucket = hash.get(freedomSeamHashKey(ix + dx, iy + dy, iz + dz));
+      for (let dx = -HERITAGE_SEAM_SEARCH; dx <= HERITAGE_SEAM_SEARCH; dx++) {
+        for (let dy = -HERITAGE_SEAM_SEARCH; dy <= HERITAGE_SEAM_SEARCH; dy++) {
+          for (let dz = -HERITAGE_SEAM_SEARCH; dz <= HERITAGE_SEAM_SEARCH; dz++) {
+            const bucket = hash.get(heritageSeamHashKey(ix + dx, iy + dy, iz + dz));
             if (!bucket) continue;
             for (let b = 0; b < bucket.length; b += 4) {
               if (bucket[b + 3] === meshIndex) continue;
@@ -3041,12 +3285,12 @@ function bakeFreedomSeamDistances(scene) {
   });
 }
 
-function patchFreedomSeamMaterial(mat) {
-  if (!mat || mat.userData.freedomSeamPatched) return;
-  mat.userData.freedomSeamPatched = true;
-  mat.userData.freedomWear = { value: 0 };
+function patchHeritageSeamMaterial(mat) {
+  if (!mat || mat.userData.heritageSeamPatched) return;
+  mat.userData.heritageSeamPatched = true;
+  mat.userData.heritageWear = { value: 0 };
   mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uFreedomWear = mat.userData.freedomWear;
+    shader.uniforms.uHeritageWear = mat.userData.heritageWear;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -3065,54 +3309,54 @@ vWearWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
       .replace(
         '#include <common>',
         `#include <common>
-uniform float uFreedomWear;
+uniform float uHeritageWear;
 varying float vSeamDist;
 varying vec3 vWearWorldPos;
-float freedomHash(vec3 p) {
+float heritageHash(vec3 p) {
   p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
   p *= 17.0;
   return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
 }
-float freedomNoise(vec3 p) {
+float heritageNoise(vec3 p) {
   vec3 i = floor(p);
   vec3 f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
-  float n000 = freedomHash(i);
-  float n100 = freedomHash(i + vec3(1.0, 0.0, 0.0));
-  float n010 = freedomHash(i + vec3(0.0, 1.0, 0.0));
-  float n110 = freedomHash(i + vec3(1.0, 1.0, 0.0));
-  float n001 = freedomHash(i + vec3(0.0, 0.0, 1.0));
-  float n101 = freedomHash(i + vec3(1.0, 0.0, 1.0));
-  float n011 = freedomHash(i + vec3(0.0, 1.0, 1.0));
-  float n111 = freedomHash(i + vec3(1.0, 1.0, 1.0));
+  float n000 = heritageHash(i);
+  float n100 = heritageHash(i + vec3(1.0, 0.0, 0.0));
+  float n010 = heritageHash(i + vec3(0.0, 1.0, 0.0));
+  float n110 = heritageHash(i + vec3(1.0, 1.0, 0.0));
+  float n001 = heritageHash(i + vec3(0.0, 0.0, 1.0));
+  float n101 = heritageHash(i + vec3(1.0, 0.0, 1.0));
+  float n011 = heritageHash(i + vec3(0.0, 1.0, 1.0));
+  float n111 = heritageHash(i + vec3(1.0, 1.0, 1.0));
   float nx00 = mix(n000, n100, f.x);
   float nx10 = mix(n010, n110, f.x);
   float nx01 = mix(n001, n101, f.x);
   float nx11 = mix(n011, n111, f.x);
   return mix(mix(nx00, nx10, f.y), mix(nx01, nx11, f.y), f.z);
 }
-float freedomFbm(vec3 p) {
-  return freedomNoise(p) * 0.57 + freedomNoise(p * 2.13) * 0.29 + freedomNoise(p * 4.27) * 0.14;
+float heritageFbm(vec3 p) {
+  return heritageNoise(p) * 0.57 + heritageNoise(p * 2.13) * 0.29 + heritageNoise(p * 4.27) * 0.14;
 }`
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-float freedomSeam = 0.0;
-float freedomRust = 0.0;
-float freedomWear = 0.0;
-if (uFreedomWear > 0.001) {
-  float blotch = freedomFbm(vWearWorldPos * 8.5);
-  float speck = freedomFbm(vWearWorldPos * 36.0 + 7.3);
-  float drip = freedomFbm(vec3(vWearWorldPos.x * 18.0, vWearWorldPos.y * 6.5, vWearWorldPos.z * 18.0));
+float heritageSeam = 0.0;
+float heritageRust = 0.0;
+float heritageWear = 0.0;
+if (uHeritageWear > 0.001) {
+  float blotch = heritageFbm(vWearWorldPos * 8.5);
+  float speck = heritageFbm(vWearWorldPos * 36.0 + 7.3);
+  float drip = heritageFbm(vec3(vWearWorldPos.x * 18.0, vWearWorldPos.y * 6.5, vWearWorldPos.z * 18.0));
   float low = smoothstep(1.42, 0.52, vWearWorldPos.y);
   float seamBand = 1.0 - smoothstep(0.002, 0.028, vSeamDist);
   float wearBand = 1.0 - smoothstep(0.004, 0.058, vSeamDist);
   float rustPatch = smoothstep(0.38, 0.70, blotch * 0.62 + speck * 0.38);
   float streak = smoothstep(0.36, 0.74, drip + low * 0.16);
-  freedomSeam = seamBand * uFreedomWear;
-  freedomRust = seamBand * rustPatch * (0.70 + 0.30 * streak) * (0.80 + 0.20 * low) * uFreedomWear;
-  freedomWear = wearBand * (0.50 + 0.50 * blotch) * (1.0 - freedomRust * 0.30) * uFreedomWear;
+  heritageSeam = seamBand * uHeritageWear;
+  heritageRust = seamBand * rustPatch * (0.70 + 0.30 * streak) * (0.80 + 0.20 * low) * uHeritageWear;
+  heritageWear = wearBand * (0.50 + 0.50 * blotch) * (1.0 - heritageRust * 0.30) * uHeritageWear;
   vec3 rustDark = vec3(0.17, 0.06, 0.03);
   vec3 rustMid = vec3(0.52, 0.23, 0.08);
   vec3 rustLite = vec3(0.68, 0.37, 0.16);
@@ -3120,54 +3364,238 @@ if (uFreedomWear > 0.001) {
   rustColor = mix(rustColor, rustLite, speck * 0.5);
   vec3 wornPaint = mix(diffuseColor.rgb, vec3(0.26, 0.21, 0.16), 0.58);
   wornPaint *= 0.80 + blotch * 0.16;
-  diffuseColor.rgb = mix(diffuseColor.rgb, wornPaint, clamp(freedomWear, 0.0, 0.92));
-  diffuseColor.rgb = mix(diffuseColor.rgb, rustColor, clamp(freedomRust * 1.08, 0.0, 0.96));
-  diffuseColor.rgb *= 1.0 - freedomSeam * 0.22;
+  diffuseColor.rgb = mix(diffuseColor.rgb, wornPaint, clamp(heritageWear, 0.0, 0.92));
+  diffuseColor.rgb = mix(diffuseColor.rgb, rustColor, clamp(heritageRust * 1.08, 0.0, 0.96));
+  diffuseColor.rgb *= 1.0 - heritageSeam * 0.22;
 }`
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-roughnessFactor = mix(roughnessFactor, 0.94, max(freedomWear, freedomRust));
-roughnessFactor = mix(roughnessFactor, 0.9, freedomSeam * 0.35);`
+roughnessFactor = mix(roughnessFactor, 0.94, max(heritageWear, heritageRust));
+roughnessFactor = mix(roughnessFactor, 0.9, heritageSeam * 0.35);`
       )
       .replace(
         '#include <metalnessmap_fragment>',
         `#include <metalnessmap_fragment>
-metalnessFactor = mix(metalnessFactor, 0.06, freedomRust);
-metalnessFactor = mix(metalnessFactor, 0.04, freedomWear * 0.7);`
+metalnessFactor = mix(metalnessFactor, 0.06, heritageRust);
+metalnessFactor = mix(metalnessFactor, 0.04, heritageWear * 0.7);`
       );
   };
-  mat.customProgramCacheKey = () => 'freedom-seam-wear';
+  mat.customProgramCacheKey = () => 'heritage-seam-wear';
   mat.needsUpdate = true;
 }
 
-function prepareFreedomSeamWear(scene) {
-  if (scene.userData.freedomSeamReady) return;
-  bakeFreedomSeamDistances(scene);
-  for (const mesh of collectFreedomSeamMeshes(scene)) {
+function prepareHeritageSeamWear(scene) {
+  if (scene.userData.heritageSeamReady) return;
+  bakeHeritageSeamDistances(scene);
+  for (const mesh of collectHeritageSeamMeshes(scene)) {
     const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    for (const mat of materials) patchFreedomSeamMaterial(mat);
+    for (const mat of materials) patchHeritageSeamMaterial(mat);
   }
-  scene.userData.freedomSeamReady = true;
+  scene.userData.heritageSeamReady = true;
 }
 
-function applyFreedomSeamWear(scene, enabled) {
-  prepareFreedomSeamWear(scene);
+function applyHeritageSeamWear(scene, enabled) {
+  prepareHeritageSeamWear(scene);
   const value = enabled ? 1 : 0;
-  for (const mesh of collectFreedomSeamMeshes(scene)) {
+  for (const mesh of collectHeritageSeamMeshes(scene)) {
     const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     for (const mat of materials) {
-      if (mat && mat.userData.freedomWear) mat.userData.freedomWear.value = value;
+      if (mat && mat.userData.heritageWear) mat.userData.heritageWear.value = value;
     }
   }
 }
 
+// Trophy livery, painted into the body material so it follows every panel.
+// Stripe edges are z positions at midY; the stripes lean rearward as they rise.
+const TROPHY_LIVERY = {
+  midY: 0.88,
+  slope: 0.62,
+  yellowEdge: -0.4,
+  orangeEdge: -0.72,
+  redEdge: -1.08,
+  pinstripe: 0.005,
+  beltline: 1.29,
+  yellow: 0xf5a800,
+  orange: 0xe83c00,
+  red: 0xc00610,
+  letters: { z: 0.68, y: 0.95, width: 0.7 },
+  // Hood bars run from front to back, each given as [front z, rear z].
+  hood: {
+    halfWidth: 0.45,
+    cornerRadius: 0.06,
+    yellow: [2.39, 2.28],
+    orange: [2.25, 2.06],
+    red: [2.03, 1.55],
+  },
+};
+const TROPHY_CAB_MESHES = ['L_Front_Door_1', 'R_Front_Door_1', 'L_Rear_Door_2', 'R_Rear_Door_2', 'Tundra_Interior_2'];
+const TROPHY_BEDSIDE_MESHES = ['L_Quarter_Panel_1', 'R_Quarter_Panel_1'];
+// The inside of the bed and the tailgate are solid red.
+const TROPHY_BED_MESHES = [
+  'L_Taillight_1',
+  'R_Taillight_1',
+  'Pickup_Box_1',
+  'Tailgate_1',
+  'Rear_Bumper_1',
+];
+
+function glslColor(color) {
+  const c = color instanceof THREE.Color ? color : new THREE.Color(color);
+  return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
+}
+
+function trophyHoodGlsl() {
+  const L = TROPHY_LIVERY;
+  const H = L.hood;
+  const f = (value) => value.toFixed(4);
+  const bar = (name, radius = 0) => {
+    const [front, rear] = H[name];
+    return `  trophyBar = trophyBehind(trophyBarDist(vTrophyPos.xz, ${f((front + rear) / 2)}, ${f((front - rear) / 2)}, ${f(radius)}), 0.0, trophyAA);
+  livery = mix(livery, ${glslColor(L[name])}, trophyBar);
+  trophyCover = max(trophyCover, trophyBar);`;
+  };
+  return `#include <color_fragment>
+float trophyAA = max(length(fwidth(vTrophyPos.xz)) * 0.6, 0.0005);
+float trophyCover = 0.0;
+vec3 trophyGlow = vec3(0.0);
+if (uTrophyOn > 0.5) {
+  vec3 livery = vec3(0.0);
+  float trophyBar;
+${bar('yellow', H.cornerRadius)}
+${bar('orange')}
+${bar('red')}
+  // The hood faces the overhead lights, so the bars are toned down to match the sides.
+  diffuseColor.rgb = mix(diffuseColor.rgb, livery * 0.5, trophyCover);
+  trophyGlow = livery * trophyCover * 0.28;
+}`;
+}
+
+function patchTrophyLiveryMaterial(mat, uniforms, lettersSize, part) {
+  if (!mat || mat.userData.trophyLiveryPatched) return;
+  mat.userData.trophyLiveryPatched = true;
+  const L = TROPHY_LIVERY;
+  const f = (value) => value.toFixed(4);
+  const ink = new THREE.Color().setRGB(...TOYOTA_TAILGATE_DARK.map((v) => v / 255), THREE.SRGBColorSpace);
+  const previousCompile = mat.onBeforeCompile;
+  const previousKey = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (shader, renderer) => {
+    previousCompile.call(mat, shader, renderer);
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTrophyPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTrophyPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform float uTrophyOn;
+uniform sampler2D uTrophyLetters;
+varying vec3 vTrophyPos;
+float trophyBehind(float s, float edge, float aa) {
+  return 1.0 - smoothstep(edge - aa, edge + aa, s);
+}
+float trophyPinstripe(float s, float edge, float aa) {
+  return 1.0 - smoothstep(${f(L.pinstripe)} - aa, ${f(L.pinstripe)} + aa, abs(s - edge));
+}
+// Signed distance to a hood bar; only its front corners are rounded.
+float trophyBarDist(vec2 p, float centerZ, float halfLength, float radius) {
+  vec2 q = vec2(abs(p.x), p.y - centerZ);
+  float r = q.y > 0.0 ? radius : 0.0;
+  vec2 d = abs(q) - vec2(${f(L.hood.halfWidth)}, halfLength) + r;
+  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r;
+}`
+      )
+      .replace(
+        '#include <color_fragment>',
+        part === 'hood' ? trophyHoodGlsl() : `#include <color_fragment>
+float trophyS = ${part === 'bed' ? '-10.0' : `vTrophyPos.z + ${f(L.slope)} * (vTrophyPos.y - ${f(L.midY)})`};
+float trophyAA = max(fwidth(trophyS) * 0.75, 0.0005);
+// Lettering reads left to right from outside the truck on both sides.
+float trophySide = vTrophyPos.x >= 0.0 ? 1.0 : -1.0;
+vec2 trophyUv = vec2(
+  0.5 - trophySide * (vTrophyPos.z - ${f(L.letters.z)}) / ${f(lettersSize.x)},
+  0.5 + (vTrophyPos.y - ${f(L.letters.y)}) / ${f(lettersSize.y)}
+);
+float trophyInk = texture2D(uTrophyLetters, trophyUv).a;
+float trophyCover = 0.0;
+if (uTrophyOn > 0.5) {
+  vec3 base = diffuseColor.rgb;
+  trophyCover = trophyBehind(trophyS, ${f(L.yellowEdge)}, trophyAA);
+  vec3 livery = ${glslColor(L.yellow)};
+  livery = mix(livery, ${glslColor(L.orange)}, trophyBehind(trophyS, ${f(L.orangeEdge)}, trophyAA));
+  livery = mix(livery, ${glslColor(L.red)}, trophyBehind(trophyS, ${f(L.redEdge)}, trophyAA));
+  float pin = max(trophyPinstripe(trophyS, ${f(L.orangeEdge)}, trophyAA), trophyPinstripe(trophyS, ${f(L.redEdge)}, trophyAA));
+  trophyCover *= 1.0 - pin;
+  ${part !== 'cab' ? '' : `// On the cab the stripes stop at the window line and stay off the back wall.
+  trophyCover *= 1.0 - smoothstep(${f(L.beltline - 0.004)}, ${f(L.beltline + 0.004)}, vTrophyPos.y);
+  trophyCover *= max(step(0.76, abs(vTrophyPos.x)), step(vTrophyPos.z, -1.0));`}
+  float onDoor = step(0.82, abs(vTrophyPos.x)) * step(abs(trophyUv.x - 0.5), 0.5) * step(abs(trophyUv.y - 0.5), 0.5);
+  diffuseColor.rgb = mix(mix(base, livery, trophyCover), ${glslColor(ink)}, trophyInk * onDoor);
+}`
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+metalnessFactor *= 1.0 - trophyCover;`
+      );
+    if (part === 'hood') {
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <emissivemap_fragment>',
+          '#include <emissivemap_fragment>\ntotalEmissiveRadiance += trophyGlow;'
+        )
+        .replace(
+          '#include <lights_physical_fragment>',
+          `#include <lights_physical_fragment>
+material.specularColor *= 1.0 - 0.9 * trophyCover;
+material.specularF90 *= 1.0 - 0.9 * trophyCover;
+#ifdef USE_CLEARCOAT
+material.clearcoat *= 1.0 - 0.9 * trophyCover;
+#endif`
+        );
+    }
+  };
+  mat.customProgramCacheKey = () => `${previousKey}|trophy-livery-${part}`;
+  mat.needsUpdate = true;
+}
+
+function applyTrophyLivery(scene, enabled) {
+  let uniforms = scene.userData.trophyLivery;
+  if (!uniforms) {
+    if (!enabled) return;
+    // The livery chains onto the Heritage shader, so that patch goes first.
+    prepareHeritageSeamWear(scene);
+    const letters = createToyotaTailgateTexture(TOYOTA_TAILGATE_DARK);
+    const width = TROPHY_LIVERY.letters.width / letters.userData.glyphWidth;
+    const size = new THREE.Vector2(width, width * (letters.image.height / letters.image.width));
+    uniforms = { uTrophyOn: { value: 0 }, uTrophyLetters: { value: letters } };
+    const parts = { cab: TROPHY_CAB_MESHES, bedside: TROPHY_BEDSIDE_MESHES, bed: TROPHY_BED_MESHES, hood: ['Hood_1'] };
+    for (const [part, names] of Object.entries(parts)) {
+      for (const name of names) {
+        const mesh = scene.getObjectByName(name);
+        if (!mesh || !mesh.material) continue;
+        const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const mat of materials) patchTrophyLiveryMaterial(mat, uniforms, size, part);
+      }
+    }
+    scene.userData.trophyLivery = uniforms;
+  }
+  uniforms.uTrophyOn.value = enabled ? 1 : 0;
+}
+
+function syncTundraModelVariant(scene) {
+  const model = scene.children.find((child) => child.userData && child.userData.tundraModel);
+  if (model) scene.userData.tundraModel = model.userData.tundraModel;
+}
+
 function applyTundraConfig(scene, configId = DEFAULT_CONFIG_ID, options) {
+  syncTundraModelVariant(scene);
   applyOverlandStance(scene, false);
   prepareFenderFlares(scene);
   prepareGrilleSplit(scene);
-  const setup = resolveEffectiveTruckSetup(configId, options);
+  const setup = resolveEffectiveTruckSetup(configId, options, scene.userData.tundraModel || MODEL_FACELIFT);
   const config = resolveTundraConfig(setup.paintId);
   const opts = setup.options;
   const color = new THREE.Color(config.color);
@@ -3176,24 +3604,46 @@ function applyTundraConfig(scene, configId = DEFAULT_CONFIG_ID, options) {
   const bedCapConfig = resolveTundraConfig(setup.bedCapPaintId);
   const bedCapColor = new THREE.Color(bedCapConfig.color);
   const bedCapMetallic = Boolean(bedCapConfig.metallic) && !matte;
-  const showT3 = Boolean(opts.terminator);
+  // Like Tundranator, the Trophy edition replaces the selected trim.
+  const showTrophy = setup.custom === 'trophy';
+  const showT3 = Boolean(opts.terminator) && !showTrophy;
   const showT3Look = showT3 || setup.custom === 'tundranator';
+  // On pre-facelift trucks the Terminator option is the Ironman edition.
+  const showIronman = showT3 && isPreFacelift(scene) && setup.custom !== 'tundranator';
   const showTonneau = opts.bed === 'tonneau';
-  const showExhaust = showT3 || opts.trd;
-  const showTrdDecals = opts.trd && !showT3Look;
+  const showExhaust = showT3 || (opts.trd && !showTrophy);
+  const showTrdDecals = opts.trd && !showT3Look && !showTrophy;
+  if (scene.userData.ironmanTireLetters) scene.userData.ironmanTireLetters.value = showIronman || showTrophy ? 1 : 0;
   applyTrdDecalColor(scene, opts.trdColor);
-  applyToyotaTailgateLetters(scene, setup.paintId, opts, showT3Look, setup.custom === 'freedom');
+  // Trophy's tailgate is red, so its lettering is always white.
+  applyToyotaTailgateLetters(
+    scene,
+    setup.paintId,
+    opts,
+    showT3Look,
+    setup.custom === 'heritage' || showTrophy,
+    showTrophy ? TOYOTA_TAILGATE_WHITE : null
+  );
   scene.traverse((obj) => {
     if (obj.name === 'T3_Bed_Decal' || obj.name === 'T3_Grille_Badge') {
-      obj.visible = showT3Look;
+      obj.visible = showT3Look && !showIronman;
+      return;
+    }
+    // Trophy shares the Ironman grille screen without its badge.
+    if (obj.name === 'Ironman_Grille_Screen') {
+      obj.visible = showIronman || showTrophy;
+      return;
+    }
+    if (obj.name.startsWith('Ironman_')) {
+      obj.visible = showIronman;
       return;
     }
     if (obj.name === 'Toyota_Grille_Emblem') {
-      obj.visible = !showT3Look;
+      obj.visible = !showT3Look && !showTrophy;
       return;
     }
     if (obj.name === 'V8_Grille_Badge' || obj.name === 'V8_Tailgate_Badge') {
-      obj.visible = !showT3Look && opts.v8;
+      obj.visible = !showT3Look && !showTrophy && opts.v8;
       return;
     }
     if (obj.name === 'TRD_Bed_Decal') {
@@ -3234,7 +3684,11 @@ function applyTundraConfig(scene, configId = DEFAULT_CONFIG_ID, options) {
       }
     }
   });
-  applyBaseChromeTrim(scene, !opts.trd && !showT3Look && !setup.custom);
+  const stockLook = !showT3Look && !setup.custom;
+  const baseChrome = stockLook && !opts.trd;
+  // Pre-facelift trucks keep chrome bumpers and mirror caps with TRD or Heritage.
+  const preFaceliftChrome = isPreFacelift(scene) && !showT3Look && (!setup.custom || setup.custom === 'heritage');
+  applyBaseChromeTrim(scene, baseChrome, baseChrome || preFaceliftChrome);
   applyOverlandTrim(scene, setup.custom === 'overland');
   applyFrontFogLights(scene, setup.custom === 'overland');
   applyHoodPodLights(scene, setup.custom === 'overland');
@@ -3242,14 +3696,15 @@ function applyTundraConfig(scene, configId = DEFAULT_CONFIG_ID, options) {
   applyDriverHeadlampTint(scene, setup.custom === 'tundranator');
   applyFrontCornerLights(scene, setup.custom === 'tundranator');
   applyT800Visibility(scene, setup.custom === 'tundranator');
-  applyM2PedestalVisibility(scene, setup.custom === 'freedom');
-  applyFreedomSeamWear(scene, setup.custom === 'freedom');
-  applyWindshieldCrackVisibility(scene, setup.custom === 'freedom');
+  applyHeritageSeamWear(scene, setup.custom === 'heritage');
+  applyTrophyLivery(scene, showTrophy);
+  applyWindshieldCrackVisibility(scene, setup.custom === 'heritage');
   applyOverlandStance(scene, Boolean(setup.stance));
   return config;
 }
 
 function dressTundraScene(scene, assetBase = '.') {
+  syncTundraModelVariant(scene);
   addTrdExhaustTips(scene);
   addTonneauCover(scene);
   addCamperShell(scene);
@@ -3258,7 +3713,8 @@ function dressTundraScene(scene, assetBase = '.') {
   addWindshieldCrack(scene);
   addToyotaTailgateLetters(scene);
   return new Promise((resolve) => {
-    let pending = 4;
+    const preFacelift = isPreFacelift(scene);
+    let pending = preFacelift ? 7 : 4;
     const done = () => {
       pending -= 1;
       if (pending <= 0) resolve();
@@ -3266,6 +3722,12 @@ function dressTundraScene(scene, assetBase = '.') {
     addTrdBedDecals(scene, assetBase, done);
     addBedDecals(scene, assetBase, done);
     addGrilleBadge(scene, assetBase, done);
+    if (preFacelift) {
+      addIronmanGrilleScreen(scene);
+      addIronmanGrilleBadge(scene, assetBase, done);
+      addIronmanBedDecals(scene, assetBase, done);
+      addIronmanTireLetters(scene, assetBase, done);
+    }
     addFactoryGrilleBadges(scene, assetBase, done);
   });
 }
@@ -3274,8 +3736,6 @@ export {
   MODEL_URL,
   T800_MODEL_URL,
   T800_MODEL_NAME,
-  M2_MODEL_URL,
-  M2_MODEL_NAME,
   DRACO_DECODER_PATH,
   DEFAULT_CONFIG_ID,
   DEFAULT_TRUCK_OPTIONS,
@@ -3296,8 +3756,9 @@ export {
   addGrilleBadge,
   addFactoryGrilleBadges,
   loadTundraModel,
+  tundraModelForYear,
+  readSavedTruckYear,
   loadT800Endoskeleton,
-  loadM2Pedestal,
   dressTundraScene,
   applyTundraConfig,
   applyLicensePlate,
