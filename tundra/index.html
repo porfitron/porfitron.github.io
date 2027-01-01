@@ -1323,6 +1323,15 @@
     const configBtn = document.getElementById("configBtn");
     let paintSession = null;
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let heroRotateTracked = false;
+    let historySearchTimer = 0;
+    let installBannerTracked = false;
+
+    function gaEvent(name, params) {
+        if (typeof gtag !== "function") return;
+        const eventName = String(name || "").indexOf("tundra_") === 0 ? name : "tundra_" + name;
+        gtag("event", eventName, params || {});
+    }
 
     function esc(value) {
         return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
@@ -2140,6 +2149,7 @@
         }
         heroFullscreen = next;
         if (heroFullscreen) buzz();
+        gaEvent("fullscreen", { action: heroFullscreen ? "enter" : "exit" });
         syncHeroFullscreenUi();
         requestAnimationFrame(() => {
             if (!window.TundraHero3D) return;
@@ -2178,7 +2188,18 @@
         main.innerHTML = views[state.view](items);
         if (state.view === "home" && window.TundraHero3D) {
             const hero = main.querySelector(".hero:not(.hero-pending)");
-            if (hero) window.TundraHero3D.mount(hero);
+            if (hero) {
+                window.TundraHero3D.mount(hero);
+                const canvas = hero.querySelector("canvas");
+                if (canvas && !canvas.dataset.gaBound) {
+                    canvas.dataset.gaBound = "1";
+                    canvas.addEventListener("pointerdown", () => {
+                        if (heroRotateTracked) return;
+                        heroRotateTracked = true;
+                        gaEvent("hero_rotate");
+                    }, { once: true });
+                }
+            }
         }
         maybeShowOnboarding();
         syncHeroFullscreenUi();
@@ -2191,6 +2212,7 @@
             return;
         }
         state.view = view;
+        gaEvent("view", { view });
         render();
     }
 
@@ -2536,13 +2558,22 @@
     async function shareTruck() {
         const buttons = shareButtons();
         if (!buttons.length || buttons.some((button) => button.disabled)) return;
-        if (state.view === "due" && !scheduleItems().length) { toast("Set your odometer first"); return; }
-        if (state.view === "history" && !state.records.length) { toast("Log a service first"); return; }
+        if (state.view === "due" && !scheduleItems().length) {
+            gaEvent("share", { view: state.view, outcome: "blocked", reason: "no_odometer" });
+            toast("Set your odometer first");
+            return;
+        }
+        if (state.view === "history" && !state.records.length) {
+            gaEvent("share", { view: state.view, outcome: "blocked", reason: "no_history" });
+            toast("Log a service first");
+            return;
+        }
         buttons.forEach((button) => {
             button.disabled = true;
             button.setAttribute("aria-busy", "true");
         });
         buzz();
+        gaEvent("share_start", { view: state.view });
         let blob = null;
         try {
             const spec = shareSpec();
@@ -2550,16 +2581,28 @@
             const file = new File([blob], spec.filename, { type: "image/png" });
             const payload = { files: [file] };
             if (navigator.share && (!navigator.canShare || navigator.canShare(payload))) {
-                Promise.resolve(navigator.share(payload)).catch((err) => {
-                    if (err && err.name === "AbortError") return;
+                Promise.resolve(navigator.share(payload)).then(() => {
+                    gaEvent("share", { view: state.view, method: "native", outcome: "completed" });
+                }).catch((err) => {
+                    if (err && err.name === "AbortError") {
+                        gaEvent("share", { view: state.view, method: "native", outcome: "cancelled" });
+                        return;
+                    }
                     showShareFallback(blob, spec.filename);
+                    gaEvent("share", { view: state.view, method: "fallback", outcome: "completed" });
                 }).finally(finishShare);
                 return;
             }
             showShareFallback(blob, spec.filename);
+            gaEvent("share", { view: state.view, method: "fallback", outcome: "completed" });
         } catch (err) {
-            if (blob) showShareFallback(blob);
-            else toast("Couldn’t make the share image");
+            if (blob) {
+                showShareFallback(blob);
+                gaEvent("share", { view: state.view, method: "fallback", outcome: "completed" });
+            } else {
+                toast("Couldn’t make the share image");
+                gaEvent("share", { view: state.view, outcome: "failed" });
+            }
         }
         finishShare();
     }
@@ -2795,6 +2838,7 @@
         };
         sheet.dataset.keep3d = "1";
         sheet.classList.add("paint-sheet");
+        gaEvent("paint_open", { first_build: !truckBuilt() });
         openSheet(`<p class="lead">Pick a factory color, then set the bed, trim, and custom look.</p>
                 ${paintGridHtml(effectivePaintId(saved, options))}
                 ${truckOptionsHtml(saved, options)}
@@ -2874,6 +2918,15 @@
         localStorage.setItem(PAINT_KEY, paintSession.draft);
         localStorage.setItem(OPTIONS_KEY, JSON.stringify(paintSession.options));
         applyPaint(paintSession.draft, paintSession.options);
+        gaEvent("paint_save", {
+            paint: paintSession.draft,
+            bed: paintSession.options.bed,
+            trd: Boolean(paintSession.options.trd),
+            v8: Boolean(paintSession.options.v8),
+            terminator: Boolean(paintSession.options.terminator),
+            custom: paintSession.options.custom || "none",
+            first_build: !truckBuilt()
+        });
         finishPaintSession(true);
         if (!truckBuilt()) {
             writeTruckProgress({ created: true, built: true });
@@ -2889,6 +2942,7 @@
     function openOnboarding() {
         if (truckCreated() || isOnboarding()) return;
         const identity = state.identity;
+        gaEvent("onboarding_open");
         openSheet(`<form id="onboardForm" novalidate>
                 <p class="lead">Add the year, name, and mileage so Tundra can load the right truck and maintenance schedule. 2000–2002 use the pre-facelift body.</p>
                 <div class="group">
@@ -2916,16 +2970,19 @@
         if (!validTruckYear(yearRaw)) {
             error.hidden = false;
             error.textContent = "Choose the model year.";
+            gaEvent("validation_error", { form: "onboarding", reason: "year" });
             return;
         }
         if (!String(nameRaw || "").replace(/\s+/g, " ").trim()) {
             error.hidden = false;
             error.textContent = "Enter a name for the truck.";
+            gaEvent("validation_error", { form: "onboarding", reason: "name" });
             return;
         }
         if (!/^\d+$/.test(odoRaw) || Number(odoRaw) > 999999) {
             error.hidden = false;
             error.textContent = "Enter the odometer as a whole number.";
+            gaEvent("validation_error", { form: "onboarding", reason: "odometer" });
             return;
         }
         state.identity = {
@@ -2940,7 +2997,9 @@
         applyTruckIdentity();
         closeSheet(true);
         buzz();
+        gaEvent("onboarding_complete", { year: yearRaw });
         state.view = "home";
+        gaEvent("view", { view: "home" });
         render();
     }
     function beginBuildTruck() {
@@ -2950,12 +3009,14 @@
         }
         state.buildingTruck = true;
         if (state.view !== "home") state.view = "home";
+        gaEvent("build_truck");
         render();
         openPaintConfig();
     }
 
     function openTruck(focusId) {
         const identity = state.identity;
+        gaEvent("truck_edit_open", { focus: focusId || "name" });
         openSheet(`<form id="truckForm" novalidate>
                 <p class="lead">These details stay on this device. A license plate is drawn on the front and back of the truck.</p>
                 <div class="group">
@@ -2973,6 +3034,7 @@
     }
     function openOdo() {
         const recorded = maxMiles(state.records);
+        gaEvent("odometer_open", { has_miles: hasMiles() });
         openSheet(`<form id="odoForm" novalidate>
                 <p class="lead">Upcoming maintenance is worked out from this mileage.${recorded ? " Leave it blank to follow the highest mileage in your records, " + esc(milesText(recorded)) + "." : ""}</p>
                 <div class="group">
@@ -2990,6 +3052,7 @@
     function openEntry(record) {
         const r = record || {};
         const editing = Boolean(record);
+        gaEvent(editing ? "service_edit_open" : "service_add_open");
         const cats = CATEGORY_ORDER.includes(r.category) || !r.category ? CATEGORY_ORDER : [r.category].concat(CATEGORY_ORDER);
         const shops = [...new Set(state.records.map((x) => x.provider).filter(Boolean))];
         openSheet(`<form id="entryForm" data-id="${esc(r.id || "")}" novalidate autocomplete="off">
@@ -3016,6 +3079,7 @@
     function openRecord(id) {
         const record = findRecord(id);
         if (!record) return;
+        gaEvent("service_view", { added: Boolean(record.added), category: record.category || "Other" });
         const cat = catInfo(record.category);
         const parts = splitServices(record.services);
         openSheet(`<div class="detail-head">
@@ -3035,6 +3099,7 @@
     }
     function openImport() {
         const imported = state.base.length;
+        gaEvent("import_open", { replacing: imported > 0 });
         openSheet(`<p class="lead">Use a CSV with Date, Service Provider, Mileage, Service Category, Services Performed, Cost, and Notes. ${imported ? "The file replaces the history you imported before. " : ""}Records you add with + are kept.</p>
             <div class="group"><input class="file" id="csvFile" type="file" accept=".csv,text/csv" aria-label="CSV file"></div>
             <p class="hint" id="importStatus">Write dates as YYYY-MM-DD, like 2026-03-15.</p>
@@ -3064,10 +3129,22 @@
         const milesRaw = String(data.get("miles") || "").trim().replace(/[,\s]/g, "");
         const costRaw = String(data.get("cost") || "").trim().replace(/[$,\s]/g, "");
         const services = String(data.get("services") || "").trim();
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail("Pick the date of the visit.");
-        if (milesRaw && (!/^\d+$/.test(milesRaw) || Number(milesRaw) > 999999)) return fail("Enter the odometer as a whole number.");
-        if (costRaw && !/^\d+(\.\d{1,2})?$/.test(costRaw)) return fail("Enter the cost as a dollar amount, like 89.95.");
-        if (!services) return fail("Add at least one service performed.");
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+            gaEvent("validation_error", { form: "service", reason: "date" });
+            return fail("Pick the date of the visit.");
+        }
+        if (milesRaw && (!/^\d+$/.test(milesRaw) || Number(milesRaw) > 999999)) {
+            gaEvent("validation_error", { form: "service", reason: "odometer" });
+            return fail("Enter the odometer as a whole number.");
+        }
+        if (costRaw && !/^\d+(\.\d{1,2})?$/.test(costRaw)) {
+            gaEvent("validation_error", { form: "service", reason: "cost" });
+            return fail("Enter the cost as a dollar amount, like 89.95.");
+        }
+        if (!services) {
+            gaEvent("validation_error", { form: "service", reason: "services" });
+            return fail("Add at least one service performed.");
+        }
         const id = form.dataset.id || "u-" + Date.now().toString(36);
         const existing = state.added.find((r) => r.id === id);
         const entry = {
@@ -3086,6 +3163,7 @@
         try {
             localStorage.setItem(ENTRIES_KEY, JSON.stringify(next));
         } catch (err) {
+            gaEvent("service_save_failed", { reason: "storage_full" });
             return fail("This browser’s storage is full, so the record was not saved.");
         }
         state.added = next;
@@ -3097,6 +3175,7 @@
         closeSheet();
         buzz();
         state.view = "history";
+        gaEvent("view", { view: "history" });
         state.query = "";
         state.category = "All";
         render();
@@ -3105,11 +3184,17 @@
             el.scrollIntoView({ block: "center", behavior: reduceMotion.matches ? "auto" : "smooth" });
             el.classList.add("flash");
         }
+        gaEvent(existing ? "service_update" : "service_save", {
+            category: entry.category,
+            has_cost: entry.cost != null,
+            has_miles: entry.miles != null
+        });
         toast(existing ? "Service updated" : "Service saved");
     }
 
     function openDeleteTruck() {
         const count = state.records.length;
+        gaEvent("delete_truck_open", { record_count: count });
         openSheet(`<h2 class="big">Delete your truck?</h2>
             <p class="lead">This erases all of your truck’s maintenance history from the app${count ? ", including " + count + (count === 1 ? " service record" : " service records") : ""}, along with its odometer, name, year, plate, and look. You’ll start over fresh. This can’t be undone.</p>
             <div class="actions">
@@ -3134,7 +3219,9 @@
         applyTruckIdentity();
         closeSheet(true);
         buzz();
+        gaEvent("delete_truck");
         state.view = "home";
+        gaEvent("view", { view: "home" });
         render();
         toast("Truck deleted");
     }
@@ -3142,6 +3229,7 @@
         state.odometer = null;
         localStorage.removeItem(ODO_KEY);
         closeSheet();
+        gaEvent("odometer_clear");
         render({ keepScroll: true });
         toast(hasMiles() ? "Using your records" : "Odometer cleared");
     }
@@ -3173,17 +3261,25 @@
         const anchor = t.closest("[data-jump]");
         if (anchor) {
             const target = document.getElementById(anchor.dataset.jump);
+            gaEvent("truck_jump", { section: anchor.dataset.jump });
             if (target) target.scrollIntoView({ block: "start", behavior: reduceMotion.matches ? "auto" : "smooth" });
             return;
         }
         if (t.closest("#importBtn, .js-import")) { openImport(); return; }
         if (t.closest("#csvTemplate")) {
             downloadBlob(new Blob([CSV_HEADER + "\n"], { type: "text/csv" }), "tundra-service-history.csv");
+            gaEvent("csv_template");
             return;
+        }
+        const outbound = t.closest("a.row[href^='http']");
+        if (outbound) {
+            const label = outbound.querySelector("strong");
+            gaEvent("guide_click", { guide: label ? label.textContent : "manual" });
         }
         const cat = t.closest("[data-cat]");
         if (cat) {
             state.category = cat.dataset.cat;
+            gaEvent("history_filter", { category: state.category });
             render({ keepScroll: true });
             return;
         }
@@ -3204,6 +3300,7 @@
             if (!current.toLowerCase().includes(quick.dataset.quick.toLowerCase())) {
                 area.value = current ? current.replace(/,\s*$/, "") + ", " + quick.dataset.quick : quick.dataset.quick;
             }
+            gaEvent("quick_add", { service: quick.dataset.quick, category: quick.dataset.qcat });
             buzz();
             return;
         }
@@ -3214,6 +3311,7 @@
             writeEntries();
             mergeRecords();
             closeSheet();
+            gaEvent("service_delete");
             render({ keepScroll: true });
             toast("Record deleted");
             return;
@@ -3227,10 +3325,13 @@
         if (t.closest("#confirmDeleteTruck")) { deleteTruck(); return; }
         if (t.closest("#replaceHistory")) {
             if (!state.pending || !state.pending.length) return;
+            const importedCount = state.pending.length;
             saveRecords(state.pending, "import");
             state.pending = null;
             closeSheet();
+            gaEvent("import_complete", { record_count: importedCount });
             state.view = "history";
+            gaEvent("view", { view: "history" });
             render();
             toast("History imported");
             return;
@@ -3244,6 +3345,7 @@
             state.pending = null;
             mergeRecords();
             closeSheet();
+            gaEvent("import_clear");
             render();
             toast("Imported history cleared");
         }
@@ -3266,12 +3368,14 @@
             if (!/^\d+$/.test(raw) || Number(raw) > 999999) {
                 error.hidden = false;
                 error.textContent = "Enter the mileage as a whole number.";
+                gaEvent("validation_error", { form: "odometer", reason: "odometer" });
                 return;
             }
             state.odometer = Number(raw);
             localStorage.setItem(ODO_KEY, String(state.odometer));
             closeSheet();
             buzz();
+            gaEvent("odometer_save");
             render({ keepScroll: true });
             toast("Odometer updated");
             return;
@@ -3290,6 +3394,7 @@
             if (yearRaw && !/^\d{4}$/.test(yearRaw)) {
                 error.hidden = false;
                 error.textContent = "Enter the year as four digits.";
+                gaEvent("validation_error", { form: "truck", reason: "year" });
                 return;
             }
             state.identity = {
@@ -3301,6 +3406,10 @@
             applyTruckIdentity();
             closeSheet();
             buzz();
+            gaEvent("truck_save", {
+                has_year: Boolean(state.identity.year),
+                has_plate: Boolean(state.identity.plate)
+            });
             render({ keepScroll: true });
             toast("Truck updated");
         }
@@ -3310,6 +3419,11 @@
         state.query = event.target.value;
         const list = document.getElementById("historyList");
         if (list) list.innerHTML = historyListHtml(filtered());
+        clearTimeout(historySearchTimer);
+        historySearchTimer = setTimeout(() => {
+            if (!state.query.trim()) return;
+            gaEvent("history_search", { result_count: filtered().length });
+        }, 800);
     });
     document.body.addEventListener("change", async (event) => {
         if (event.target.id !== "csvFile") return;
@@ -3319,6 +3433,7 @@
         if (!file) return;
         const records = parseCsv(await file.text());
         state.pending = records;
+        gaEvent("import_file", { record_count: records.length, valid: records.length > 0 });
         if (status) status.textContent = records.length
             ? records.length + " visits ready to save on this device."
             : "That file has no dated visits. The Date column needs dates like 2026-03-15.";
@@ -3471,6 +3586,10 @@
             ]);
         }
         installBanner.hidden = false;
+        if (!installBannerTracked) {
+            installBannerTracked = true;
+            gaEvent("install_banner", { platform });
+        }
     }
     async function promptAndroidInstall() {
         const promptEvent = window.__tundraInstallPrompt;
@@ -3483,6 +3602,7 @@
             promptEvent.prompt();
             const choice = await promptEvent.userChoice;
             window.__tundraInstallPrompt = null;
+            gaEvent("install_prompt", { outcome: choice && choice.outcome ? choice.outcome : "unknown" });
             if (choice && choice.outcome === "accepted") hideInstallBanner();
             else renderInstallBanner();
         } catch (err) {
@@ -3497,11 +3617,15 @@
         renderInstallBanner();
         installDismiss.addEventListener("click", () => {
             try { sessionStorage.setItem(INSTALL_DISMISS_KEY, "1"); } catch (err) {}
+            gaEvent("install_dismiss", { platform: installPlatform() });
             hideInstallBanner();
         });
         installBtn.addEventListener("click", promptAndroidInstall);
         window.addEventListener("tundra-install-ready", renderInstallBanner);
-        window.addEventListener("tundra-installed", hideInstallBanner);
+        window.addEventListener("tundra-installed", () => {
+            gaEvent("install", { outcome: "installed" });
+            hideInstallBanner();
+        });
         const standaloneQuery = window.matchMedia("(display-mode: standalone)");
         if (standaloneQuery.addEventListener) standaloneQuery.addEventListener("change", renderInstallBanner);
         else if (standaloneQuery.addListener) standaloneQuery.addListener(renderInstallBanner);
@@ -3514,6 +3638,14 @@
         state.added = readEntries();
         loadImported();
         state.ready = true;
+        gaEvent("app_open", {
+            returning: truckCreated(),
+            built: truckBuilt(),
+            has_miles: hasMiles(),
+            record_count: state.records.length,
+            standalone: isRunningAsPwa()
+        });
+        gaEvent("view", { view: state.view });
         render();
         setupInstallBanner();
         if ("serviceWorker" in navigator) {
