@@ -16,7 +16,7 @@ const PRE_FACELIFT_DECALS = {
   T3_Grille_Badge: { x: 0.27, y: 0.982, z: 2.505 },
   Ironman_Grille_Badge: { x: 0.27, y: 0.982, z: 2.511, yaw: 0.05 },
   Toyota_Grille_Emblem: { x: 0, y: 0.987, z: 2.513 },
-  V8_Grille_Badge: { x: 0.32, y: 0.987, z: 2.501 },
+  V8_Grille_Badge: { x: 0.32, y: 0.938, z: 2.501 },
 };
 const PRE_FACELIFT_FRONT_PLATE = { x: 0, y: 0.705, z: 2.634 };
 const T800_MODEL_URL = './t800-endoskeleton.glb';
@@ -45,19 +45,19 @@ const DEFAULT_CONFIG_ID = 'black';
 const TUNDRA_CONFIGS = {
   black: { id: 'black', label: 'Black', swatch: '#1A1B1F', color: 0x0b0c10 },
   white: { id: 'white', label: 'White', swatch: '#E8E4D9', color: 0xe8e4d9 },
-  sand: { id: 'sand', label: 'Sand', swatch: '#C9B48A', color: 0xb8a478 },
-  jade: { id: 'jade', label: 'Jade/Green', swatch: '#2A5A48', color: 0x1f4a3c },
+  sand: { id: 'sand', label: 'Sand', swatch: '#C4A36A', color: 0xb08a4e, metallic: true },
+  jade: { id: 'jade', label: 'Jade/Green', swatch: '#2A4A3A', color: 0x1f3a2c, metallic: true },
   salsa: { id: 'salsa', label: 'Salsa/Red', swatch: '#8E2430', color: 0x7a1f2b },
-  grey: { id: 'grey', label: 'Grey', swatch: '#8A8D91', color: 0x6d7074 },
-  blue: { id: 'blue', label: 'Blue', swatch: '#3D6A94', color: 0x345a80 },
-  metallic: { id: 'metallic', label: 'Metallic', swatch: '#C8CCD0', color: 0xb4b8bc, metallic: true },
+  grey: { id: 'grey', label: 'Grey', swatch: '#5C5852', color: 0x45423d, metallic: true },
+  blue: { id: 'blue', label: 'Blue', swatch: '#1E326E', color: 0x152454, metallic: true },
+  metallic: { id: 'metallic', label: 'Metallic', swatch: '#C3C6C2', color: 0xb0b3af, metallic: true },
 };
 const LEGACY_PAINT_IDS = { red: 'sand', terminator: 'black', 'terminator-jade': 'jade' };
 const TERMINATOR_PAINTS = new Set(['black', 'jade']);
 const BED_CHOICES = new Set(['open', 'tonneau', 'bedCap']);
 const CUSTOM_PACKAGES = {
   overland: { id: 'overland', bed: 'bedCap', bedCapPaintId: 'black', matte: true, stance: true },
-  heritage: { id: 'heritage', bed: 'open', matte: true },
+  heritage: { id: 'heritage', matte: true, tonneauPaintId: 'black', bedCapPaintId: 'white' },
   tundranator: { id: 'tundranator', paintId: 'black', bed: 'open', matte: true },
 };
 // On pre-facelift trucks the Tundranator option is the Trophy edition.
@@ -166,18 +166,21 @@ function resolveEffectiveTruckSetup(paintId, options, variant = MODEL_FACELIFT) 
       options: setup.options,
       matte: false,
       bedCapPaintId: setup.paintId,
+      tonneauPaintId: setup.paintId,
       custom: null,
       stance: false,
     };
   }
   const packPaint = pack.paintId || setup.paintId;
-  const effectiveOptions = resolveTruckOptions({ ...setup.options, bed: pack.bed }, packPaint, variant);
+  const packBed = BED_CHOICES.has(pack.bed) ? pack.bed : setup.options.bed;
+  const effectiveOptions = resolveTruckOptions({ ...setup.options, bed: packBed }, packPaint, variant);
   effectiveOptions.custom = setup.options.custom;
   return {
     paintId: packPaint,
     options: effectiveOptions,
     matte: Boolean(pack.matte),
     bedCapPaintId: pack.bedCapPaintId || packPaint,
+    tonneauPaintId: pack.tonneauPaintId || packPaint,
     custom: pack.id,
     stance: Boolean(pack.stance),
   };
@@ -539,6 +542,145 @@ function createV8TailgateBadge(texture) {
   });
   mesh.rotation.y = Math.PI;
   return mesh;
+}
+
+const MILEAGE_CLUB_MILESTONES = [100000, 200000, 300000, 400000, 500000];
+// Driver side is +X. Rear glass sits at the back of the cab, raked like the body.
+const CAB_REAR_GLASS_RAKE = 0.20;
+const CAB_REAR_GLASS_STICKER = {
+  size: 0.092,
+  x: 0.590,
+  y: 1.456,
+  z: -0.534,
+  step: 0.104,
+  rowRise: 0.100,
+};
+const SHELL_REAR_GLASS_STICKER = {
+  size: 0.078,
+  x: 0.500,
+  y: 1.488,
+  z: -2.448,
+  step: 0.088,
+  rowRise: 0.086,
+};
+
+function mileageClubStickerPlacement(layout, milestone, rake) {
+  const index = MILEAGE_CLUB_MILESTONES.indexOf(milestone);
+  // 100K–400K stay in the lower row. 500K sits above, between 100K and 200K.
+  if (milestone === 500000) {
+    const rise = layout.rowRise;
+    return {
+      size: layout.size,
+      x: layout.x - layout.step / 2,
+      y: layout.y + rise,
+      z: layout.z + rake * rise,
+    };
+  }
+  return {
+    size: layout.size,
+    x: layout.x - index * layout.step,
+    y: layout.y,
+    z: layout.z,
+  };
+}
+
+function mileageClubCabStickerName(miles) {
+  return `Mileage_Club_Cab_Sticker_${miles}`;
+}
+
+function mileageClubShellStickerName(miles) {
+  return `Mileage_Club_Shell_Sticker_${miles}`;
+}
+
+function mileageClubMilestones(miles) {
+  const value = Number(miles);
+  if (!Number.isFinite(value)) return [];
+  return MILEAGE_CLUB_MILESTONES.filter((milestone) => value >= milestone);
+}
+
+function hasMileageClubMiles(miles) {
+  return mileageClubMilestones(miles).length > 0;
+}
+
+function createRearFacingDecal(texture, { name, size, x, y, z, rake }) {
+  const geometry = new THREE.PlaneGeometry(size, size);
+  const material = new THREE.MeshBasicMaterial({
+    map: texture,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
+    side: THREE.FrontSide,
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = name;
+  mesh.position.set(x, y, z);
+  const normal = new THREE.Vector3(0, rake, -1).normalize();
+  const up = new THREE.Vector3(0, 1, rake).normalize();
+  const right = new THREE.Vector3().crossVectors(up, normal).normalize();
+  up.crossVectors(normal, right).normalize();
+  mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, normal));
+  mesh.visible = false;
+  mesh.renderOrder = 2;
+  return mesh;
+}
+
+function applyMileageClubStickers(scene, miles = scene && scene.userData && scene.userData.mileageClubMiles) {
+  if (!scene) return;
+  scene.userData.mileageClubMiles = miles;
+  const earned = new Set(mileageClubMilestones(miles));
+  const options = scene.userData.mileageClubOptions;
+  const paintId = scene.userData.mileageClubPaintId;
+  const setup = resolveEffectiveTruckSetup(
+    paintId,
+    options,
+    scene.userData.tundraModel || MODEL_FACELIFT
+  );
+  const bedCap = setup.options.bed === 'bedCap';
+  MILEAGE_CLUB_MILESTONES.forEach((milestone) => {
+    const cab = scene.getObjectByName(mileageClubCabStickerName(milestone));
+    const shell = scene.getObjectByName(mileageClubShellStickerName(milestone));
+    const show = earned.has(milestone);
+    if (cab) cab.visible = show && !bedCap;
+    if (shell) shell.visible = show && bedCap;
+  });
+}
+
+function addMileageClubStickers(scene, assetBase = '.', onReady) {
+  const loader = new THREE.TextureLoader();
+  const camper = scene.getObjectByName('Camper_Shell');
+  let pending = MILEAGE_CLUB_MILESTONES.length;
+  const done = () => {
+    pending -= 1;
+    if (pending > 0) return;
+    applyMileageClubStickers(scene);
+    if (onReady) onReady();
+  };
+  MILEAGE_CLUB_MILESTONES.forEach((milestone) => {
+    loader.load(
+      resolveAsset(assetBase, `mileage-club-${milestone / 1000}k.png`),
+      (texture) => {
+        const map = prepareDecalTexture(texture);
+        const cab = createRearFacingDecal(map, {
+          name: mileageClubCabStickerName(milestone),
+          ...mileageClubStickerPlacement(CAB_REAR_GLASS_STICKER, milestone, CAB_REAR_GLASS_RAKE),
+          rake: CAB_REAR_GLASS_RAKE,
+        });
+        scene.add(cab);
+        const shell = createRearFacingDecal(map, {
+          name: mileageClubShellStickerName(milestone),
+          ...mileageClubStickerPlacement(SHELL_REAR_GLASS_STICKER, milestone, REAR_AERO_RAKE),
+          rake: REAR_AERO_RAKE,
+        });
+        if (camper) camper.add(shell);
+        else scene.add(shell);
+        done();
+      },
+      undefined,
+      done
+    );
+  });
 }
 
 const TOYOTA_TAILGATE_LETTERS = {
@@ -1826,6 +1968,11 @@ const OVERLAND_ACCESSORY_NAMES = new Set([
   'Front_License_Plate',
   'Rear_License_Plate',
   'Windshield_Crack',
+  'Mileage_Club_Cab_Sticker_100000',
+  'Mileage_Club_Cab_Sticker_200000',
+  'Mileage_Club_Cab_Sticker_300000',
+  'Mileage_Club_Cab_Sticker_400000',
+  'Mileage_Club_Cab_Sticker_500000',
 ]);
 
 const WINDSHIELD_CRACK_NAME = 'Windshield_Crack';
@@ -1874,22 +2021,20 @@ function createLicensePlateTexture(plate) {
   ctx.fillStyle = '#E8C547';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = 'italic 700 72px "Times New Roman", Times, serif';
-  ctx.fillText('California', canvas.width / 2, 92);
 
   const text = normalizeLicensePlate(plate);
   const plateFont = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace';
-  let size = text.length > 7 ? 156 : text.length > 6 ? 172 : 188;
-  ctx.font = `500 ${size}px ${plateFont}`;
-  while (size > 88 && ctx.measureText(text).width > 900) {
-    size -= 6;
-    ctx.font = `500 ${size}px ${plateFont}`;
+  let size = text.length > 7 ? 248 : text.length > 6 ? 272 : 296;
+  ctx.font = `600 ${size}px ${plateFont}`;
+  while (size > 140 && ctx.measureText(text).width > 920) {
+    size -= 8;
+    ctx.font = `600 ${size}px ${plateFont}`;
   }
-  ctx.fillText(text, canvas.width / 2, 292);
-
-  ctx.font = '700 36px Arial, sans-serif';
-  ctx.fillStyle = '#C9A227';
-  ctx.fillText('dmv.ca.gov', canvas.width / 2, 448);
+  ctx.save();
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.scale(1, 1.72);
+  ctx.fillText(text, 0, 0);
+  ctx.restore();
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -3212,6 +3357,7 @@ const HERITAGE_SEAM_MESHES = new Set([
   PRE_FACELIFT_BUMPER_TRIM,
   'Rear_Bumper_1',
 ]);
+const HERITAGE_COVER_MESHES = new Set(['Tonneau_Cover', 'Camper_Shell_Body']);
 const HERITAGE_SEAM_CELL = 0.03;
 const HERITAGE_SEAM_MAX_DIST = 0.048;
 const HERITAGE_SEAM_SEARCH = 2;
@@ -3220,6 +3366,16 @@ function collectHeritageSeamMeshes(scene) {
   const meshes = [];
   scene.traverse((obj) => {
     if (obj.isMesh && HERITAGE_SEAM_MESHES.has(obj.name) && obj.geometry && obj.geometry.attributes.position) {
+      meshes.push(obj);
+    }
+  });
+  return meshes;
+}
+
+function collectHeritageCoverMeshes(scene) {
+  const meshes = [];
+  scene.traverse((obj) => {
+    if (obj.isMesh && HERITAGE_COVER_MESHES.has(obj.name) && obj.geometry && obj.geometry.attributes.position) {
       meshes.push(obj);
     }
   });
@@ -3285,12 +3441,73 @@ function bakeHeritageSeamDistances(scene) {
   });
 }
 
-function patchHeritageSeamMaterial(mat) {
+function bakeHeritageCoverSeamDistances(scene) {
+  const bodyMeshes = collectHeritageSeamMeshes(scene);
+  const coverMeshes = collectHeritageCoverMeshes(scene);
+  if (!coverMeshes.length) return;
+  scene.updateMatrixWorld(true);
+  const hash = new Map();
+  const world = new THREE.Vector3();
+  const sources = bodyMeshes.concat(coverMeshes);
+  sources.forEach((mesh, meshIndex) => {
+    const position = mesh.geometry.attributes.position;
+    for (let i = 0; i < position.count; i++) {
+      world.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
+      const key = heritageSeamHashKey(
+        Math.floor(world.x / HERITAGE_SEAM_CELL),
+        Math.floor(world.y / HERITAGE_SEAM_CELL),
+        Math.floor(world.z / HERITAGE_SEAM_CELL)
+      );
+      let bucket = hash.get(key);
+      if (!bucket) {
+        bucket = [];
+        hash.set(key, bucket);
+      }
+      bucket.push(world.x, world.y, world.z, meshIndex);
+    }
+  });
+
+  const maxDistSq = HERITAGE_SEAM_MAX_DIST * HERITAGE_SEAM_MAX_DIST;
+  coverMeshes.forEach((mesh) => {
+    const meshIndex = sources.indexOf(mesh);
+    const position = mesh.geometry.attributes.position;
+    const seamDist = new Float32Array(position.count);
+    for (let i = 0; i < position.count; i++) {
+      world.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
+      const ix = Math.floor(world.x / HERITAGE_SEAM_CELL);
+      const iy = Math.floor(world.y / HERITAGE_SEAM_CELL);
+      const iz = Math.floor(world.z / HERITAGE_SEAM_CELL);
+      let best = maxDistSq;
+      for (let dx = -HERITAGE_SEAM_SEARCH; dx <= HERITAGE_SEAM_SEARCH; dx++) {
+        for (let dy = -HERITAGE_SEAM_SEARCH; dy <= HERITAGE_SEAM_SEARCH; dy++) {
+          for (let dz = -HERITAGE_SEAM_SEARCH; dz <= HERITAGE_SEAM_SEARCH; dz++) {
+            const bucket = hash.get(heritageSeamHashKey(ix + dx, iy + dy, iz + dz));
+            if (!bucket) continue;
+            for (let b = 0; b < bucket.length; b += 4) {
+              if (bucket[b + 3] === meshIndex) continue;
+              const ddx = bucket[b] - world.x;
+              const ddy = bucket[b + 1] - world.y;
+              const ddz = bucket[b + 2] - world.z;
+              const distSq = ddx * ddx + ddy * ddy + ddz * ddz;
+              if (distSq < best) best = distSq;
+            }
+          }
+        }
+      }
+      seamDist[i] = Math.sqrt(best);
+    }
+    mesh.geometry.setAttribute('seamDist', new THREE.BufferAttribute(seamDist, 1));
+  });
+}
+
+function patchHeritageSeamMaterial(mat, cover = false) {
   if (!mat || mat.userData.heritageSeamPatched) return;
   mat.userData.heritageSeamPatched = true;
   mat.userData.heritageWear = { value: 0 };
+  mat.userData.heritageCover = { value: cover ? 1 : 0 };
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uHeritageWear = mat.userData.heritageWear;
+    shader.uniforms.uHeritageCover = mat.userData.heritageCover;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -3310,6 +3527,7 @@ vWearWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
         '#include <common>',
         `#include <common>
 uniform float uHeritageWear;
+uniform float uHeritageCover;
 varying float vSeamDist;
 varying vec3 vWearWorldPos;
 float heritageHash(vec3 p) {
@@ -3367,6 +3585,22 @@ if (uHeritageWear > 0.001) {
   diffuseColor.rgb = mix(diffuseColor.rgb, wornPaint, clamp(heritageWear, 0.0, 0.92));
   diffuseColor.rgb = mix(diffuseColor.rgb, rustColor, clamp(heritageRust * 1.08, 0.0, 0.96));
   diffuseColor.rgb *= 1.0 - heritageSeam * 0.22;
+  if (uHeritageCover > 0.001) {
+    float coverBlotch = heritageFbm(vWearWorldPos * 5.4 + 2.1);
+    float coverSpeck = heritageFbm(vWearWorldPos * 22.0 + 11.7);
+    float coverDust = heritageFbm(vec3(vWearWorldPos.x * 9.0, vWearWorldPos.y * 3.2, vWearWorldPos.z * 9.0));
+    float luma = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+    float lightCover = smoothstep(0.18, 0.62, luma);
+    vec3 fadedDark = diffuseColor.rgb * 0.78 + vec3(0.035, 0.032, 0.028);
+    vec3 fadedLight = vec3(0.70, 0.66, 0.56);
+    vec3 faded = mix(fadedDark, fadedLight, lightCover);
+    float chalk = smoothstep(0.42, 0.78, coverBlotch * 0.55 + coverSpeck * 0.45);
+    float grime = smoothstep(0.50, 0.82, coverDust);
+    float coverAmount = mix(0.10 + 0.18 * chalk + 0.12 * grime, 0.22 + 0.38 * chalk + 0.22 * grime, lightCover) * uHeritageCover * uHeritageWear;
+    float coverMax = mix(0.34, 0.72, lightCover);
+    diffuseColor.rgb = mix(diffuseColor.rgb, faded, clamp(coverAmount, 0.0, coverMax));
+    heritageWear = max(heritageWear, coverAmount);
+  }
 }`
       )
       .replace(
@@ -3387,19 +3621,29 @@ metalnessFactor = mix(metalnessFactor, 0.04, heritageWear * 0.7);`
 }
 
 function prepareHeritageSeamWear(scene) {
-  if (scene.userData.heritageSeamReady) return;
-  bakeHeritageSeamDistances(scene);
-  for (const mesh of collectHeritageSeamMeshes(scene)) {
-    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    for (const mat of materials) patchHeritageSeamMaterial(mat);
+  if (!scene.userData.heritageSeamReady) {
+    bakeHeritageSeamDistances(scene);
+    for (const mesh of collectHeritageSeamMeshes(scene)) {
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mat of materials) patchHeritageSeamMaterial(mat);
+    }
+    scene.userData.heritageSeamReady = true;
   }
-  scene.userData.heritageSeamReady = true;
+  if (scene.userData.heritageCoverReady) return;
+  const covers = collectHeritageCoverMeshes(scene);
+  if (!covers.length) return;
+  bakeHeritageCoverSeamDistances(scene);
+  for (const mesh of covers) {
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const mat of materials) patchHeritageSeamMaterial(mat, true);
+  }
+  scene.userData.heritageCoverReady = true;
 }
 
 function applyHeritageSeamWear(scene, enabled) {
   prepareHeritageSeamWear(scene);
   const value = enabled ? 1 : 0;
-  for (const mesh of collectHeritageSeamMeshes(scene)) {
+  for (const mesh of collectHeritageSeamMeshes(scene).concat(collectHeritageCoverMeshes(scene))) {
     const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     for (const mat of materials) {
       if (mat && mat.userData.heritageWear) mat.userData.heritageWear.value = value;
@@ -3598,12 +3842,17 @@ function applyTundraConfig(scene, configId = DEFAULT_CONFIG_ID, options) {
   const setup = resolveEffectiveTruckSetup(configId, options, scene.userData.tundraModel || MODEL_FACELIFT);
   const config = resolveTundraConfig(setup.paintId);
   const opts = setup.options;
+  scene.userData.mileageClubPaintId = setup.paintId;
+  scene.userData.mileageClubOptions = opts;
   const color = new THREE.Color(config.color);
   const metallic = Boolean(config.metallic) && !setup.matte;
   const matte = Boolean(setup.matte);
   const bedCapConfig = resolveTundraConfig(setup.bedCapPaintId);
   const bedCapColor = new THREE.Color(bedCapConfig.color);
   const bedCapMetallic = Boolean(bedCapConfig.metallic) && !matte;
+  const tonneauConfig = resolveTundraConfig(setup.tonneauPaintId);
+  const tonneauColor = new THREE.Color(tonneauConfig.color);
+  const tonneauMetallic = Boolean(tonneauConfig.metallic) && !matte;
   // Like Tundranator, the Trophy edition replaces the selected trim.
   const showTrophy = setup.custom === 'trophy';
   const showT3 = Boolean(opts.terminator) && !showTrophy;
@@ -3660,7 +3909,7 @@ function applyTundraConfig(scene, configId = DEFAULT_CONFIG_ID, options) {
     if (obj.name === 'Tonneau_Cover') {
       obj.visible = showTonneau;
       if (obj.material) {
-        applyBodyPaintFinish(obj.material, color, metallic, matte);
+        applyBodyPaintFinish(obj.material, tonneauColor, tonneauMetallic, matte);
         obj.material.needsUpdate = true;
       }
       return;
@@ -3700,6 +3949,7 @@ function applyTundraConfig(scene, configId = DEFAULT_CONFIG_ID, options) {
   applyTrophyLivery(scene, showTrophy);
   applyWindshieldCrackVisibility(scene, setup.custom === 'heritage');
   applyOverlandStance(scene, Boolean(setup.stance));
+  applyMileageClubStickers(scene);
   return config;
 }
 
@@ -3714,7 +3964,7 @@ function dressTundraScene(scene, assetBase = '.') {
   addToyotaTailgateLetters(scene);
   return new Promise((resolve) => {
     const preFacelift = isPreFacelift(scene);
-    let pending = preFacelift ? 7 : 4;
+    let pending = preFacelift ? 8 : 5;
     const done = () => {
       pending -= 1;
       if (pending <= 0) resolve();
@@ -3729,6 +3979,7 @@ function dressTundraScene(scene, assetBase = '.') {
       addIronmanTireLetters(scene, assetBase, done);
     }
     addFactoryGrilleBadges(scene, assetBase, done);
+    addMileageClubStickers(scene, assetBase, done);
   });
 }
 
@@ -3761,6 +4012,9 @@ export {
   loadT800Endoskeleton,
   dressTundraScene,
   applyTundraConfig,
+  applyMileageClubStickers,
+  mileageClubMilestones,
+  hasMileageClubMiles,
   applyLicensePlate,
   normalizeLicensePlate,
   readSavedLicensePlate,

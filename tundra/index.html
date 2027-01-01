@@ -28,7 +28,19 @@
       }
     }
     </script>
-    <script type="module" src="./hero3d.js?v=144"></script>
+    <script type="module" src="./hero3d.js?v=157"></script>
+    <script>
+      window.__tundraInstallPrompt = null;
+      window.addEventListener("beforeinstallprompt", function (event) {
+        event.preventDefault();
+        window.__tundraInstallPrompt = event;
+        window.dispatchEvent(new Event("tundra-install-ready"));
+      });
+      window.addEventListener("appinstalled", function () {
+        window.__tundraInstallPrompt = null;
+        window.dispatchEvent(new Event("tundra-installed"));
+      });
+    </script>
     <style>
         :root {
             color-scheme: dark;
@@ -336,6 +348,77 @@
         }
         .hero-canvas:active { cursor: grabbing; }
         .hero.has-3d .hero-canvas { opacity: 1; }
+        .hero-loading {
+            position: absolute;
+            inset: 0 16px 118px;
+            z-index: 3;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 14px;
+            pointer-events: none;
+            color: rgba(255, 255, 255, 0.78);
+            font-size: 14px;
+            font-weight: 600;
+            letter-spacing: -0.01em;
+        }
+        .hero.has-3d .hero-loading,
+        .hero-pending .hero-loading,
+        .hero-load-failed .hero-loading { display: none; }
+        .hero-loading-mark {
+            position: relative;
+            width: 58px;
+            height: 58px;
+            display: grid;
+            place-items: center;
+        }
+        .hero-loading-mark::before,
+        .hero-loading-mark::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.1);
+        }
+        .hero-loading-mark::after {
+            border-color: transparent;
+            border-top-color: var(--red);
+            border-right-color: rgba(235, 10, 30, 0.35);
+            animation: heroLoadSpin 0.9s linear infinite;
+        }
+        .hero-loading-mark img {
+            width: 34px;
+            height: 34px;
+            border-radius: 8px;
+            animation: heroLoadPulse 1.5s ease-in-out infinite;
+        }
+        .hero-loading-label {
+            display: inline-flex;
+            align-items: baseline;
+            gap: 1px;
+        }
+        .hero-loading-dots {
+            display: inline-flex;
+            width: 1.1em;
+            justify-content: flex-start;
+        }
+        .hero-loading-dots i {
+            font-style: normal;
+            opacity: 0.2;
+            animation: heroLoadDot 1.2s ease-in-out infinite;
+        }
+        .hero-loading-dots i:nth-child(2) { animation-delay: 0.16s; }
+        .hero-loading-dots i:nth-child(3) { animation-delay: 0.32s; }
+        @keyframes heroLoadSpin { to { transform: rotate(360deg); } }
+        @keyframes heroLoadPulse {
+            0%, 100% { opacity: 0.55; transform: scale(0.96); }
+            50% { opacity: 1; transform: scale(1); }
+        }
+        @keyframes heroLoadDot {
+            0%, 80%, 100% { opacity: 0.2; }
+            40% { opacity: 1; }
+        }
         .hero-hint {
             position: absolute;
             top: 12px;
@@ -405,6 +488,28 @@
         .hero-odo span { font-size: 18px; font-weight: 700; color: rgba(255, 255, 255, 0.75); }
         .hero-odo svg { width: 16px; height: 16px; color: rgba(255,255,255,0.55); align-self: center; }
         .hero-sub { margin: 6px 0 0; font-size: 13px; color: rgba(255, 255, 255, 0.65); }
+        .hero-pending .hero-hint,
+        .hero-pending .hero-fs-btn,
+        .hero-pending .hero-fs-bar { display: none; }
+        .hero-build {
+            position: absolute;
+            inset: 0 16px 118px;
+            z-index: 3;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            text-align: center;
+        }
+        .hero-build p {
+            margin: 0;
+            max-width: 240px;
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 14px;
+            line-height: 1.4;
+        }
+        .hero-build .btn { min-width: 180px; }
         .hero-fs-btn {
             position: absolute;
             right: 12px;
@@ -439,7 +544,8 @@
             overscroll-behavior: none;
         }
         html.hero-fs .appbar,
-        html.hero-fs .tabbar { display: none; }
+        html.hero-fs .tabbar,
+        html.hero-fs .install-banner { display: none; }
         html.hero-fs .hero {
             position: fixed;
             inset: 0;
@@ -755,6 +861,21 @@
         .bio-name svg { width: 13px; height: 13px; color: var(--muted); flex: none; }
         .bio p { margin: 4px 0 0; font-size: 14px; line-height: 1.45; color: #D1D1D6; }
         .bio p.cat { margin-top: 2px; color: var(--muted); font-size: 13px; }
+        .mileage-club {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 14px;
+            overflow-x: auto;
+            scrollbar-width: none;
+        }
+        .mileage-club::-webkit-scrollbar { display: none; }
+        .mileage-club img {
+            width: 64px;
+            height: 64px;
+            flex: none;
+            display: block;
+        }
         .highlights { display: flex; gap: 16px; overflow-x: auto; margin: 6px -16px 0; padding: 8px 16px 4px; scrollbar-width: none; }
         .highlights::-webkit-scrollbar { display: none; }
         .hl { flex: none; border: 0; background: none; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; color: var(--ink); }
@@ -771,6 +892,13 @@
         .anchor { scroll-margin-top: calc(var(--bar) + env(safe-area-inset-top) + 8px); }
         .specs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
         .spec { background: var(--surface); border-radius: 14px; padding: 12px; }
+        button.spec {
+            border: 0;
+            width: 100%;
+            text-align: left;
+            color: inherit;
+        }
+        button.spec:active { background: var(--elev); }
         .spec span { display: block; color: var(--muted); font-size: 12px; }
         .spec strong { display: block; margin-top: 3px; font-size: 14px; font-weight: 600; letter-spacing: -0.01em; }
 
@@ -938,6 +1066,68 @@
         }
         #viewer button svg { width: 16px; height: 16px; }
 
+        .install-banner {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            margin: 12px 16px 0;
+            padding: 14px;
+            background: var(--surface);
+            border: 0.5px solid var(--line);
+            border-radius: 18px;
+        }
+        .install-banner[hidden] { display: none; }
+        .install-banner img {
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+            flex: none;
+            background: #000;
+        }
+        .install-copy { flex: 1; min-width: 0; }
+        .install-copy strong {
+            display: block;
+            font-size: 16px;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+        }
+        .install-copy p {
+            margin: 4px 0 0;
+            color: var(--muted);
+            font-size: 13px;
+            line-height: 1.45;
+        }
+        .install-copy ol {
+            margin: 8px 0 0;
+            padding: 0 0 0 18px;
+            color: #D1D1D6;
+            font-size: 13px;
+            line-height: 1.45;
+        }
+        .install-copy li + li { margin-top: 4px; }
+        .install-copy .btn {
+            min-height: 40px;
+            margin-top: 12px;
+            padding: 0 16px;
+            font-size: 14px;
+        }
+        .install-copy .btn[hidden],
+        .install-copy ol[hidden] { display: none; }
+        .install-dismiss {
+            flex: none;
+            width: 28px;
+            height: 28px;
+            margin: -4px -4px 0 0;
+            border: 0;
+            border-radius: 50%;
+            background: var(--elev2);
+            color: var(--muted);
+            display: grid;
+            place-items: center;
+            padding: 0;
+        }
+        .install-dismiss svg { width: 12px; height: 12px; }
+
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after, dialog, dialog::backdrop { animation: none !important; transition: none !important; }
             * { scroll-behavior: auto !important; }
@@ -963,6 +1153,18 @@
                 </div>
             </div>
         </header>
+        <aside class="install-banner" id="installBanner" hidden>
+            <img src="icons/apple-touch-icon.png?v=2" alt="" width="48" height="48">
+            <div class="install-copy">
+                <strong id="installTitle">Install Tundra</strong>
+                <p id="installLead"></p>
+                <ol id="installSteps" hidden></ol>
+                <button class="btn" id="installBtn" type="button" hidden>Install</button>
+            </div>
+            <button class="install-dismiss" id="installDismiss" type="button" aria-label="Dismiss install instructions">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+            </button>
+        </aside>
         <main id="main">
             <p class="loading">Loading service history…</p>
         </main>
@@ -1009,7 +1211,9 @@
     const IDENTITY_KEY = "tundra.identity.v1";
     const PAINT_KEY = "tundra.paint.v1";
     const OPTIONS_KEY = "tundra.truck-options.v1";
+    const TRUCK_KEY = "tundra.truck.v1";
     const DEFAULT_TRUCK_NAME = "Toyota Tundra";
+    const TRUCK_YEARS = ["2000", "2001", "2002", "2003", "2004", "2005", "2006"];
     const NAME_EDIT_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
     const BED_OPTIONS = [
         { id: "open", label: "Open" },
@@ -1023,7 +1227,7 @@
     ];
     const CUSTOM_OPTIONS = [
         { id: "overland", label: "Overland", bed: "bedCap" },
-        { id: "heritage", label: "Heritage", bed: "open" },
+        { id: "heritage", label: "Heritage" },
         { id: "tundranator", label: "Tundranator", preFaceliftLabel: "Trophy", paintId: "black", preFaceliftPaintId: "white", preFaceliftExclusive: true, bed: "open" }
     ];
     const TRD_COLORS = [
@@ -1034,12 +1238,12 @@
     const PAINTS = [
         { id: "black", label: "Black", swatch: "#1A1B1F" },
         { id: "white", label: "White", swatch: "#E8E4D9" },
-        { id: "sand", label: "Sand", swatch: "#C9B48A" },
-        { id: "jade", label: "Jade/Green", swatch: "#2A5A48" },
+        { id: "sand", label: "Sand", swatch: "#C4A36A" },
+        { id: "jade", label: "Jade/Green", swatch: "#2A4A3A" },
         { id: "salsa", label: "Salsa/Red", swatch: "#8E2430" },
-        { id: "grey", label: "Grey", swatch: "#8A8D91" },
-        { id: "blue", label: "Blue", swatch: "#3D6A94" },
-        { id: "metallic", label: "Metallic", swatch: "#C8CCD0" }
+        { id: "grey", label: "Grey", swatch: "#5C5852" },
+        { id: "blue", label: "Blue", swatch: "#1E326E" },
+        { id: "metallic", label: "Metallic", swatch: "#C3C6C2" }
     ];
     const TITLES = {
         home: 'Tundra<span class="dot">.</span>',
@@ -1103,6 +1307,7 @@
         savedAt: "",
         odometer: null,
         identity: { year: "", name: DEFAULT_TRUCK_NAME, plate: "" },
+        buildingTruck: false,
         query: "",
         category: "All",
         pending: null
@@ -1264,6 +1469,48 @@
             window.TundraHero3D.applyYear(state.identity.year);
         }
     }
+    function hasLegacyTruck() {
+        return Boolean(
+            localStorage.getItem(IDENTITY_KEY) ||
+            localStorage.getItem(ODO_KEY) ||
+            localStorage.getItem(STORE_KEY) ||
+            localStorage.getItem(ENTRIES_KEY) ||
+            localStorage.getItem(PAINT_KEY) ||
+            localStorage.getItem(OPTIONS_KEY)
+        );
+    }
+    function readTruckProgress() {
+        try {
+            const stored = JSON.parse(localStorage.getItem(TRUCK_KEY) || "null");
+            if (stored && typeof stored === "object") {
+                return { created: Boolean(stored.created), built: Boolean(stored.built) };
+            }
+        } catch (err) {}
+        if (hasLegacyTruck()) {
+            const migrated = { created: true, built: true };
+            localStorage.setItem(TRUCK_KEY, JSON.stringify(migrated));
+            return migrated;
+        }
+        return { created: false, built: false };
+    }
+    function writeTruckProgress(progress) {
+        localStorage.setItem(TRUCK_KEY, JSON.stringify({
+            created: Boolean(progress.created),
+            built: Boolean(progress.built)
+        }));
+    }
+    function truckCreated() {
+        return readTruckProgress().created;
+    }
+    function truckBuilt() {
+        return readTruckProgress().built;
+    }
+    function isOnboarding() {
+        return sheet.open && sheet.dataset.onboarding === "1";
+    }
+    function validTruckYear(value) {
+        return TRUCK_YEARS.includes(String(value || "").trim());
+    }
     function addMonths(iso, count) {
         const [y, m, d] = iso.split("-").map(Number);
         return new Date(Date.UTC(y, m - 1 + count, d));
@@ -1280,6 +1527,16 @@
     }
     function hasMiles() {
         return state.odometer != null || maxMiles(state.records) > 0;
+    }
+    function mileageClubMilestones() {
+        if (!hasMiles()) return [];
+        const miles = currentMiles();
+        return [100000, 200000, 300000, 400000, 500000].filter((milestone) => miles >= milestone);
+    }
+    function applyMileageClub() {
+        if (window.TundraHero3D && window.TundraHero3D.applyMiles) {
+            window.TundraHero3D.applyMiles(hasMiles() ? currentMiles() : null);
+        }
     }
     function latest(records, test) {
         return records.find(test) || null;
@@ -1644,6 +1901,8 @@
         const lead = todo[0];
         const total = spend(state.records);
         const first = state.records[state.records.length - 1];
+        const pendingHero = !truckBuilt() && !state.buildingTruck;
+        const pendingBuild = truckCreated() && pendingHero;
         const up = !hasMiles() ? startCard() : lead ? `<section class="card upnext s-${lead.status}">
             <div class="kicker"><span class="pill pill-${lead.status}">${esc(lead.label)}</span><span>Up next</span></div>
             <h3>${esc(lead.title)}</h3>
@@ -1653,9 +1912,17 @@
             <button class="btn full" type="button" data-view="due">See maintenance</button>
         </section>` : `<section class="card upnext s-ok"><div class="kicker"><span class="pill pill-ok">OK</span><span>Up next</span></div><h3>Nothing is due right now</h3><p>At ${esc(milesText(miles))}, the dated items in this history are still ahead of you.</p></section>`;
         const recent = state.records.slice(0, 5).map(activity).join("");
-        return `<section class="hero">
+        return `<section class="hero${pendingHero ? " hero-pending" : ""}"${pendingHero ? "" : ` aria-busy="true"`}>
                 <span class="hero-hint" aria-hidden="true">360°</span>
+                ${pendingHero ? "" : `<div class="hero-loading" role="status" aria-live="polite">
+                    <span class="hero-loading-mark" aria-hidden="true"><img src="icons/apple-touch-icon.png?v=2" alt="" width="34" height="34"></span>
+                    <span class="hero-loading-label">Loading your truck<span class="hero-loading-dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></span>
+                </div>`}
                 <div class="hero-shade"></div>
+                ${pendingBuild ? `<div class="hero-build">
+                    <p>Year, name, and mileage are saved. Next, choose the look.</p>
+                    <button class="btn js-build-truck" type="button">Build my truck</button>
+                </div>` : ""}
                 <div class="hero-copy">
                     <button class="hero-name js-truck" type="button" aria-label="Edit truck name">
                         <span>${esc(truckDisplayName())}</span>
@@ -1799,6 +2066,7 @@
                 <h2><button class="bio-name js-truck" type="button" aria-label="Edit truck details"><span>${esc(truckDisplayName())}</span>${NAME_EDIT_ICON}</button></h2>
                 <p class="cat">${year || plate ? esc([year, plate].filter(Boolean).join(" · ")) : "Tap the name to add your year and plate"}</p>
             </div>
+            ${mileageClubMilestones().length ? `<div class="mileage-club">${mileageClubMilestones().map((milestone) => `<img src="mileage-club-${milestone / 1000}k.png" alt="${esc(milestone.toLocaleString("en-US"))} Mileage Club" width="64" height="64">`).join("")}</div>` : ""}
             <div class="highlights">
                 <button class="hl" type="button" data-jump="specs"><i>${svg("spec")}</i>Details</button>
                 <button class="hl" type="button" data-jump="fluids"><i>${svg("drop")}</i>Fluids</button>
@@ -1808,10 +2076,10 @@
             <div class="stack" style="margin-top:12px">
                 <p class="label anchor" id="specs">Details</p>
                 <div class="specs">
+                    <button class="spec js-truck" type="button" data-focus="truckYear" aria-label="Edit year"><span>Year</span><strong>${esc(year || "Not set")}</strong></button>
+                    <button class="spec js-truck" type="button" data-focus="truckPlate" aria-label="Edit plate"><span>Plate</span><strong>${esc(plate || "Not set")}</strong></button>
+                    <button class="spec js-odo" type="button" aria-label="Edit odometer"><span>Odometer</span><strong>${esc(hasMiles() ? milesText(currentMiles()) : "Not set")}</strong></button>
                     ${[
-                        ["Year", year || "Not set"],
-                        ["Plate", plate || "Not set"],
-                        ["Odometer", hasMiles() ? milesText(currentMiles()) : "Not set"],
                         ["Last visit", newest ? formatDate(newest.date) : "None logged"],
                         ["Schedule covers", "2000–2006 Tundra"],
                         ["Engine covered", "4.7L 2UZ-FE V8"]
@@ -1889,9 +2157,11 @@
         document.querySelectorAll(".js-share").forEach((button) => {
             button.setAttribute("aria-label", SHARE_LABELS[state.view] || "Share");
         });
-        if (configBtn) configBtn.hidden = state.view !== "home";
+        if (configBtn) configBtn.hidden = state.view !== "home" || !truckCreated();
+        if (shareBtn) shareBtn.hidden = state.view === "home" && !truckBuilt();
         if (state.view !== "home") setHeroFullscreen(false);
         odoText.textContent = hasMiles() ? currentMiles().toLocaleString("en-US") + " mi" : "— mi";
+        applyMileageClub();
         dueBadge.hidden = todo.length === 0;
         dueBadge.textContent = String(todo.length);
         document.querySelectorAll(".tabbar button[data-view]").forEach((button) => {
@@ -1907,8 +2177,10 @@
         const views = { home: viewHome, history: viewHistory, due: viewDue, truck: viewTruck };
         main.innerHTML = views[state.view](items);
         if (state.view === "home" && window.TundraHero3D) {
-            window.TundraHero3D.mount(main.querySelector(".hero"));
+            const hero = main.querySelector(".hero:not(.hero-pending)");
+            if (hero) window.TundraHero3D.mount(hero);
         }
+        maybeShowOnboarding();
         syncHeroFullscreenUi();
         window.scrollTo(0, keep ? y : 0);
         onScroll();
@@ -2319,7 +2591,7 @@
     }
     function effectiveBed(options) {
         const pack = customPackage(options && options.custom);
-        return pack ? pack.bed : options.bed;
+        return pack && pack.bed ? pack.bed : options.bed;
     }
     function constrainTruckOptions(paintId, options) {
         const next = { ...options };
@@ -2400,26 +2672,36 @@
         const head = options && options.head;
         sheet.classList.remove("closing", "dragging");
         sheet.style.transform = "";
+        if (options && options.onboarding) sheet.dataset.onboarding = "1";
+        else delete sheet.dataset.onboarding;
         sheet.innerHTML = `<div class="sheet"><div class="sheet-top"><div class="grab"></div>${head || ""}</div>${html}</div>`;
         if (!sheet.open) sheet.showModal();
         if (window.TundraHero3D) window.TundraHero3D.syncLoop();
     }
-    function closeSheet() {
+    function closeSheet(force) {
         if (!sheet.open || sheet.classList.contains("closing")) return;
+        if (isOnboarding() && !force) return;
+        const resumeBuildCta = Boolean(paintSession) && !truckBuilt();
         finishPaintSession(false);
-        if (reduceMotion.matches) {
+        const finishClose = () => {
             sheet.close();
+            sheet.classList.remove("closing");
+            sheet.style.transform = "";
+            delete sheet.dataset.onboarding;
             if (window.TundraHero3D) window.TundraHero3D.syncLoop();
+            if (resumeBuildCta) {
+                state.buildingTruck = false;
+                render({ keepScroll: true });
+            }
+            maybeShowOnboarding();
+        };
+        if (reduceMotion.matches) {
+            finishClose();
             return;
         }
         sheet.classList.remove("dragging");
         sheet.classList.add("closing");
-        setTimeout(() => {
-            sheet.close();
-            sheet.classList.remove("closing");
-            sheet.style.transform = "";
-            if (window.TundraHero3D) window.TundraHero3D.syncLoop();
-        }, 200);
+        setTimeout(finishClose, 200);
     }
     function sheetHead(titleText, right) {
         return `<div class="sheet-head"><button class="link" type="button" data-close>Cancel</button><h2>${esc(titleText)}</h2>${right || "<span></span>"}</div>`;
@@ -2523,7 +2805,8 @@
     }
     function setBed(id) {
         if (!paintSession || !BED_OPTIONS.some((option) => option.id === id)) return;
-        if (paintSession.options.custom) adoptEffectiveLook();
+        const pack = customPackage(paintSession.options.custom);
+        if (pack && pack.bed) adoptEffectiveLook();
         paintSession.options.bed = id;
         paintSession.baseBed = id;
         paintSession.options = constrainTruckOptions(paintSession.draft, paintSession.options);
@@ -2551,6 +2834,8 @@
         if (!paintSession || !customPackage(id)) return;
         if (checked) {
             rememberFactoryLook();
+            const previous = customPackage(paintSession.options.custom);
+            if (previous && previous.bed) paintSession.options.bed = previous.bed;
             paintSession.options.custom = id;
         } else if (paintSession.options.custom === id) {
             const pack = customPackage(id);
@@ -2590,11 +2875,86 @@
         localStorage.setItem(OPTIONS_KEY, JSON.stringify(paintSession.options));
         applyPaint(paintSession.draft, paintSession.options);
         finishPaintSession(true);
+        if (!truckBuilt()) {
+            writeTruckProgress({ created: true, built: true });
+            state.buildingTruck = false;
+        }
         closeSheet();
+        render({ keepScroll: true });
         toast("Saved");
     }
+    function yearOptionsHtml(selected) {
+        return `<option value="">Select year</option>${TRUCK_YEARS.map((year) => `<option value="${year}"${year === selected ? " selected" : ""}>${year}</option>`).join("")}`;
+    }
+    function openOnboarding() {
+        if (truckCreated() || isOnboarding()) return;
+        const identity = state.identity;
+        openSheet(`<form id="onboardForm" novalidate>
+                <p class="lead">Add the year, name, and mileage so Tundra can load the right truck and maintenance schedule. 2000–2002 use the pre-facelift body.</p>
+                <div class="group">
+                    <label class="field"><span>Year</span><select id="onboardYear">${yearOptionsHtml(identity.year)}</select></label>
+                    <label class="field"><span>Name</span><input id="onboardName" type="text" autocomplete="off" maxlength="32" autocapitalize="words" placeholder="Toyota Tundra" value="${identity.name && identity.name !== DEFAULT_TRUCK_NAME ? esc(identity.name) : ""}"></label>
+                    <label class="field"><span>Miles</span><input id="onboardOdo" type="text" inputmode="numeric" autocomplete="off" placeholder="Current mileage" value="${state.odometer != null ? esc(state.odometer.toLocaleString("en-US")) : ""}"></label>
+                </div>
+                <p class="error" id="onboardError" hidden></p>
+                <div class="actions">
+                    <button class="btn full" type="submit">Continue</button>
+                </div>
+            </form>`, { head: `<div class="sheet-head"><span></span><h2>Your truck</h2><span></span></div>`, onboarding: true });
+        const input = document.getElementById("onboardYear");
+        if (input) setTimeout(() => input.focus(), 50);
+    }
+    function maybeShowOnboarding() {
+        if (!state.ready || truckCreated() || sheet.open) return;
+        openOnboarding();
+    }
+    function saveOnboarding() {
+        const yearRaw = document.getElementById("onboardYear").value.trim();
+        const nameRaw = document.getElementById("onboardName").value;
+        const odoRaw = document.getElementById("onboardOdo").value.trim().replace(/[,\s]/g, "");
+        const error = document.getElementById("onboardError");
+        if (!validTruckYear(yearRaw)) {
+            error.hidden = false;
+            error.textContent = "Choose the model year.";
+            return;
+        }
+        if (!String(nameRaw || "").replace(/\s+/g, " ").trim()) {
+            error.hidden = false;
+            error.textContent = "Enter a name for the truck.";
+            return;
+        }
+        if (!/^\d+$/.test(odoRaw) || Number(odoRaw) > 999999) {
+            error.hidden = false;
+            error.textContent = "Enter the odometer as a whole number.";
+            return;
+        }
+        state.identity = {
+            year: yearRaw,
+            name: normalizeTruckName(nameRaw),
+            plate: state.identity.plate || ""
+        };
+        state.odometer = Number(odoRaw);
+        localStorage.setItem(IDENTITY_KEY, JSON.stringify(state.identity));
+        localStorage.setItem(ODO_KEY, String(state.odometer));
+        writeTruckProgress({ created: true, built: false });
+        applyTruckIdentity();
+        closeSheet(true);
+        buzz();
+        state.view = "home";
+        render();
+    }
+    function beginBuildTruck() {
+        if (!truckCreated()) {
+            openOnboarding();
+            return;
+        }
+        state.buildingTruck = true;
+        if (state.view !== "home") state.view = "home";
+        render();
+        openPaintConfig();
+    }
 
-    function openTruck() {
+    function openTruck(focusId) {
         const identity = state.identity;
         openSheet(`<form id="truckForm" novalidate>
                 <p class="lead">These details stay on this device. A license plate is drawn on the front and back of the truck.</p>
@@ -2608,7 +2968,7 @@
                     <button class="btn full" type="submit">Save truck</button>
                 </div>
             </form>`, { head: sheetHead("Truck") });
-        const input = document.getElementById("truckName");
+        const input = document.getElementById(focusId || "truckName");
         if (input) setTimeout(() => input.focus(), 50);
     }
     function openOdo() {
@@ -2751,15 +3111,15 @@
     function openDeleteTruck() {
         const count = state.records.length;
         openSheet(`<h2 class="big">Delete your truck?</h2>
-            <p class="lead">This erases all of your truck’s maintenance history from the app${count ? ", including " + count + (count === 1 ? " service record" : " service records") : ""}, along with its odometer, name, year, and plate. You’ll start over fresh. This can’t be undone.</p>
+            <p class="lead">This erases all of your truck’s maintenance history from the app${count ? ", including " + count + (count === 1 ? " service record" : " service records") : ""}, along with its odometer, name, year, plate, and look. You’ll start over fresh. This can’t be undone.</p>
             <div class="actions">
                 <button class="btn full" type="button" id="confirmDeleteTruck">Delete my truck</button>
                 <button class="btn secondary full" type="button" data-close>Keep my truck</button>
             </div>`, { head: sheetHead("Delete truck") });
     }
     function deleteTruck() {
-        // The configurator look (PAINT_KEY, OPTIONS_KEY) is kept.
-        [STORE_KEY, ENTRIES_KEY, ODO_KEY, IDENTITY_KEY].forEach((key) => localStorage.removeItem(key));
+        [STORE_KEY, ENTRIES_KEY, ODO_KEY, IDENTITY_KEY, PAINT_KEY, OPTIONS_KEY].forEach((key) => localStorage.removeItem(key));
+        writeTruckProgress({ created: false, built: false });
         state.base = [];
         state.added = [];
         state.source = "";
@@ -2767,11 +3127,12 @@
         state.pending = null;
         state.odometer = null;
         state.identity = readIdentity();
+        state.buildingTruck = false;
         state.query = "";
         state.category = "All";
         mergeRecords();
         applyTruckIdentity();
-        closeSheet();
+        closeSheet(true);
         buzz();
         state.view = "home";
         render();
@@ -2792,8 +3153,14 @@
         const tab = t.closest(".tabbar button[data-view]");
         if (tab) { go(tab.dataset.view); return; }
         if (t.closest(".js-odo")) { openOdo(); return; }
-        if (t.closest(".js-truck")) { openTruck(); return; }
-        if (t.closest(".js-config")) { openPaintConfig(); return; }
+        const truckEdit = t.closest(".js-truck");
+        if (truckEdit) { openTruck(truckEdit.dataset.focus); return; }
+        if (t.closest(".js-build-truck")) { beginBuildTruck(); return; }
+        if (t.closest(".js-config")) {
+            if (!truckBuilt()) beginBuildTruck();
+            else openPaintConfig();
+            return;
+        }
         if (t.closest(".js-share")) { shareTruck(); return; }
         if (t.closest("#heroFsBtn")) { setHeroFullscreen(!heroFullscreen); return; }
         const paint = t.closest("[data-paint]");
@@ -2909,6 +3276,11 @@
             toast("Odometer updated");
             return;
         }
+        if (form.id === "onboardForm") {
+            event.preventDefault();
+            saveOnboarding();
+            return;
+        }
         if (form.id === "truckForm") {
             event.preventDefault();
             const yearRaw = document.getElementById("truckYear").value.trim();
@@ -2970,6 +3342,7 @@
 
     let drag = null;
     sheet.addEventListener("touchstart", (event) => {
+        if (isOnboarding()) return;
         if (!event.target.closest(".sheet-top") || event.target.closest("button")) return;
         drag = { y: event.touches[0].clientY, dy: 0 };
         sheet.classList.add("dragging");
@@ -3021,6 +3394,119 @@
         }
         mergeRecords();
     }
+    const INSTALL_DISMISS_KEY = "tundra.install-banner.dismissed.v1";
+    const installBanner = document.getElementById("installBanner");
+    const installTitle = document.getElementById("installTitle");
+    const installLead = document.getElementById("installLead");
+    const installSteps = document.getElementById("installSteps");
+    const installBtn = document.getElementById("installBtn");
+    const installDismiss = document.getElementById("installDismiss");
+
+    function isRunningAsPwa() {
+        if (window.navigator.standalone === true) return true;
+        if (window.matchMedia("(display-mode: standalone)").matches) return true;
+        if (window.matchMedia("(display-mode: fullscreen)").matches) return true;
+        if (window.matchMedia("(display-mode: minimal-ui)").matches) return true;
+        if (typeof document.referrer === "string" && document.referrer.indexOf("android-app://") === 0) return true;
+        return false;
+    }
+    function installPlatform() {
+        const ua = navigator.userAgent || "";
+        const iPadOs = navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+        if (/iPhone|iPad|iPod/i.test(ua) || iPadOs) return "ios";
+        if (/Android/i.test(ua)) return "android";
+        return "other";
+    }
+    function isIosSafari() {
+        const ua = navigator.userAgent || "";
+        if (/CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo|FBAN|FBAV|Instagram|Line\/|Twitter|MicroMessenger/i.test(ua)) return false;
+        return /Safari/i.test(ua);
+    }
+    function installBannerDismissed() {
+        try { return sessionStorage.getItem(INSTALL_DISMISS_KEY) === "1"; }
+        catch (err) { return false; }
+    }
+    function setInstallSteps(steps) {
+        installSteps.innerHTML = steps.map((step) => "<li>" + step + "</li>").join("");
+        installSteps.hidden = steps.length === 0;
+    }
+    function hideInstallBanner() {
+        if (installBanner) installBanner.hidden = true;
+    }
+    function renderInstallBanner() {
+        if (!installBanner) return;
+        const platform = installPlatform();
+        if (isRunningAsPwa() || installBannerDismissed() || (platform !== "ios" && platform !== "android")) {
+            hideInstallBanner();
+            return;
+        }
+        installTitle.textContent = "Install Tundra";
+        installBtn.hidden = true;
+        if (platform === "ios") {
+            if (isIosSafari()) {
+                installLead.textContent = "Add Tundra to your Home Screen for a full-screen app.";
+                setInstallSteps([
+                    "Tap the Share button in Safari.",
+                    "Scroll and tap Add to Home Screen.",
+                    "Tap Add, then open Tundra from your Home Screen."
+                ]);
+            } else {
+                installLead.textContent = "Open this page in Safari to add Tundra to your Home Screen.";
+                setInstallSteps([
+                    "Open this page in Safari.",
+                    "Tap Share, then Add to Home Screen.",
+                    "Tap Add, then open Tundra from your Home Screen."
+                ]);
+            }
+        } else if (window.__tundraInstallPrompt) {
+            installLead.textContent = "Install Tundra as an app on this phone for a full-screen experience.";
+            setInstallSteps([]);
+            installBtn.hidden = false;
+        } else {
+            installLead.textContent = "Install Tundra from Chrome for a full-screen app.";
+            setInstallSteps([
+                "Tap the Chrome menu.",
+                "Tap Install app or Add to Home screen.",
+                "Open Tundra from your Home Screen."
+            ]);
+        }
+        installBanner.hidden = false;
+    }
+    async function promptAndroidInstall() {
+        const promptEvent = window.__tundraInstallPrompt;
+        if (!promptEvent) {
+            renderInstallBanner();
+            return;
+        }
+        installBtn.disabled = true;
+        try {
+            promptEvent.prompt();
+            const choice = await promptEvent.userChoice;
+            window.__tundraInstallPrompt = null;
+            if (choice && choice.outcome === "accepted") hideInstallBanner();
+            else renderInstallBanner();
+        } catch (err) {
+            window.__tundraInstallPrompt = null;
+            renderInstallBanner();
+        } finally {
+            installBtn.disabled = false;
+        }
+    }
+    function setupInstallBanner() {
+        if (!installBanner) return;
+        renderInstallBanner();
+        installDismiss.addEventListener("click", () => {
+            try { sessionStorage.setItem(INSTALL_DISMISS_KEY, "1"); } catch (err) {}
+            hideInstallBanner();
+        });
+        installBtn.addEventListener("click", promptAndroidInstall);
+        window.addEventListener("tundra-install-ready", renderInstallBanner);
+        window.addEventListener("tundra-installed", hideInstallBanner);
+        const standaloneQuery = window.matchMedia("(display-mode: standalone)");
+        if (standaloneQuery.addEventListener) standaloneQuery.addEventListener("change", renderInstallBanner);
+        else if (standaloneQuery.addListener) standaloneQuery.addListener(renderInstallBanner);
+    }
+
     function init() {
         const storedOdo = localStorage.getItem(ODO_KEY);
         if (storedOdo && /^\d+$/.test(storedOdo)) state.odometer = Number(storedOdo);
@@ -3029,6 +3515,7 @@
         loadImported();
         state.ready = true;
         render();
+        setupInstallBanner();
         if ("serviceWorker" in navigator) {
             navigator.serviceWorker.register("sw.js").catch(() => {});
         }

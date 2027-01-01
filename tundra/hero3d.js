@@ -11,13 +11,24 @@ import {
   loadT800Endoskeleton,
   dressTundraScene,
   applyTundraConfig,
+  applyMileageClubStickers,
   applyLicensePlate,
   readSavedLicensePlate,
   normalizeTruckSetup,
-} from './tundra-kit.js?v=144';
+} from './tundra-kit.js?v=155';
 
 const PAINT_KEY = 'tundra.paint.v1';
 const OPTIONS_KEY = 'tundra.truck-options.v1';
+const ODO_KEY = 'tundra.odometer.v1';
+
+function readSavedMiles() {
+  try {
+    const stored = localStorage.getItem(ODO_KEY);
+    return stored && /^\d+$/.test(stored) ? Number(stored) : null;
+  } catch (err) {
+    return null;
+  }
+}
 
 function readSavedSetup(variant) {
   try {
@@ -135,6 +146,7 @@ class TundraHero3D {
     this.configId = savedSetup.paintId;
     this.options = savedSetup.options;
     this.plate = readSavedLicensePlate();
+    this.miles = readSavedMiles();
 
     document.addEventListener('visibilitychange', () => this.syncLoop());
     if (this.reduceMotion.addEventListener) {
@@ -167,7 +179,10 @@ class TundraHero3D {
       canvas.addEventListener('webglcontextlost', (e) => {
         e.preventDefault();
         this.stopLoop();
-        if (this.host) this.host.classList.remove('has-3d');
+        if (this.host) {
+          this.host.classList.remove('has-3d');
+          this.host.setAttribute('aria-busy', 'true');
+        }
       });
 
       const scene = new THREE.Scene();
@@ -285,6 +300,7 @@ class TundraHero3D {
     } catch (err) {
       console.warn('TundraHero3D WebGL unavailable:', err);
       this.failed = true;
+      this.markLoadFailed();
     }
   }
 
@@ -311,6 +327,7 @@ class TundraHero3D {
           if (this.truck !== truck) return;
           this.applyConfig(this.configId);
           this.applyPlate(this.plate);
+          this.applyMiles(this.miles);
           this.renderOnce();
         });
         this.trucks.set(variant, truck);
@@ -322,7 +339,10 @@ class TundraHero3D {
         console.warn('TundraHero3D model failed to load:', err);
         this.settleLoad(variant);
         // Keep showing the previous truck if a swap fails.
-        if (!this.truck && this.variant === variant) this.failed = true;
+        if (!this.truck && this.variant === variant) {
+          this.failed = true;
+          this.markLoadFailed();
+        }
       });
   }
 
@@ -339,12 +359,15 @@ class TundraHero3D {
     if (this.figure) truck.add(this.figure);
     this.applyPlate(this.plate);
     this.applyConfig(this.configId);
+    this.applyMiles(this.miles);
     const firstLoad = !this.loaded;
     this.loaded = true;
     this.resize();
     this.renderOnce();
     if (this.host) {
       this.host.classList.add('has-3d');
+      this.host.classList.remove('hero-load-failed');
+      this.host.setAttribute('aria-busy', 'false');
     }
     this.syncLoop();
     if (!firstLoad) return;
@@ -374,10 +397,26 @@ class TundraHero3D {
     return this.variant;
   }
 
+  markLoadFailed() {
+    if (!this.host) return;
+    this.host.classList.add('hero-load-failed');
+    this.host.setAttribute('aria-busy', 'false');
+  }
+
   mount(heroEl) {
-    if (!heroEl || this.failed) return;
+    if (!heroEl || this.failed) {
+      if (heroEl && this.failed) {
+        this.host = heroEl;
+        this.markLoadFailed();
+      }
+      return;
+    }
     this.initEngine();
-    if (this.failed || !this.canvas) return;
+    if (this.failed || !this.canvas) {
+      this.host = heroEl;
+      this.markLoadFailed();
+      return;
+    }
 
     this.host = heroEl;
     if (this.canvas.parentElement !== heroEl) {
@@ -389,6 +428,10 @@ class TundraHero3D {
 
     if (this.loaded) {
       heroEl.classList.add('has-3d');
+      heroEl.classList.remove('hero-load-failed');
+      heroEl.setAttribute('aria-busy', 'false');
+    } else {
+      heroEl.setAttribute('aria-busy', 'true');
     }
     if (this.interactedOnce) {
       const hint = heroEl.querySelector('.hero-hint');
@@ -507,6 +550,16 @@ class TundraHero3D {
     return this.plate;
   }
 
+  applyMiles(miles) {
+    this.miles = miles == null || miles === '' ? null : Number(miles);
+    if (this.truck) applyMileageClubStickers(this.truck, this.miles);
+    this.trucks.forEach((truck) => {
+      if (truck !== this.truck) applyMileageClubStickers(truck, this.miles);
+    });
+    this.renderOnce();
+    return this.miles;
+  }
+
   renderOnce() {
     if (!this.renderer || !this.scene || !this.camera) return;
     if (this.controls) this.controls.update();
@@ -606,7 +659,7 @@ const instance = new TundraHero3D();
 window.TundraHero3D = instance;
 
 // If the Home hero is already mounted before this module finishes loading, attach immediately
-const existingHero = document.querySelector('#main .hero');
+const existingHero = document.querySelector('#main .hero:not(.hero-pending)');
 if (existingHero) {
   instance.mount(existingHero);
 }
